@@ -144,11 +144,7 @@ def make_ui(data, out):
     os.makedirs(out, exist_ok=True)
     images = {
         "logo": scaled(logo(gfx), 236),
-        "pet": scaled(crop(sprite(gfx, "187")), 132),
         "petfly": scaled(crop(sprite(gfx, "154")), 92),
-        # the HUD heart (bitmap 150): 4 animation frames stacked vertically
-        **{f"heart{i}": frame(sprite(gfx, "150"), i, 4) for i in range(4)},
-        "potion": crop(sprite(gfx, "134")),
         "tile": sprite(gfx, "191"),
     }
     names = []
@@ -156,6 +152,9 @@ def make_ui(data, out):
         p = os.path.join(out, name + ".png")
         save(p, bleed(img))
         names.append(p)
+    # v1.1 UI kit: baked by tools/make_3ds_uikit.py and committed (3ds/uikit)
+    kit = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "3ds", "uikit")
+    names += sorted(os.path.join(kit, f) for f in os.listdir(kit) if f.endswith(".png"))
     with open(os.path.join(out, "ui.t3s"), "w") as f:
         f.write("--atlas -f rgba8888 -z auto --border edge\n")
         for p in names:

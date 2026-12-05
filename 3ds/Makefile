@@ -19,15 +19,19 @@ ROMFS		:= ../data
 APP_TITLE	:= PetWings
 APP_DESCRIPTION	:= PetWings for Nintendo 3DS
 APP_AUTHOR	:= Saito Games / Port
-APP_VERSION_MAJOR := 1
-APP_VERSION_MINOR := 3
-APP_VERSION_MICRO := 3
-# CIA title version = major << 10 | minor << 4 | micro (1.3.3 = 1075). The HOME Menu caches the
-# icon and banner per title version: bump the version whenever they change.
-APP_TITLE_VERSION := 1075
+# Version of the port (the game itself is PetWings 1.3)
+APP_VERSION	:= 1.1
+# CIA title version. The HOME Menu caches the icon and banner per title version: raise it whenever
+# they change. It only ever goes up (port 1.0 shipped as 1075), so an update installs over the old one.
+APP_TITLE_VERSION := 1088
 
 ICON		:= meta/icon.png
-BANNER_ART	:= -i meta/banner.png -a meta/banner.wav
+# 3D HOME Menu banner: tools/banner3d (game bitmaps -> glTF -> CGFX with pycgfx). BANNER_PY needs
+# Pillow, gltflib and numpy; PYCGFX is a checkout of github.com/skyfloogle/pycgfx.
+# "make cia BANNER=2d" uses the flat meta/banner.png instead.
+BANNER		?= 3d
+BANNER_PY	?= python3
+export PYCGFX	?= $(CURDIR)/../ref/pycgfx
 BANNER_ICON	:= meta/icon.png
 
 #---------------------------------------------------------------------------------
@@ -99,9 +103,20 @@ $(DEPSDIR):
 	@mkdir -p "$@"
 endif
 
-cia: all
-	@"$(BANNERTOOL)" makebanner $(BANNER_ART) -o meta/banner.bnr
-	@"$(BANNERTOOL)" makesmdh -s "$(APP_TITLE)" -l "$(APP_DESCRIPTION)" -p "$(APP_AUTHOR)" -i $(BANNER_ICON) -o meta/icon.icn
+meta/banner.cgfx: ../tools/banner3d/make_scene.py ../tools/banner3d/to_cgfx.py
+	@$(BANNER_PY) ../tools/banner3d/make_scene.py ../data $(BUILD)/banner.glb
+	@$(BANNER_PY) ../tools/banner3d/to_cgfx.py $(BUILD)/banner.glb $@
+
+ifeq ($(BANNER),3d)
+meta/banner.bnr: meta/banner.cgfx meta/banner.wav
+	@"$(BANNERTOOL)" makebanner -ci meta/banner.cgfx -a meta/banner.wav -o $@
+else
+meta/banner.bnr: meta/banner.png meta/banner.wav
+	@"$(BANNERTOOL)" makebanner -i meta/banner.png -a meta/banner.wav -o $@
+endif
+
+cia: all meta/banner.bnr
+	@"$(BANNERTOOL)" makesmdh -s "$(APP_TITLE)" -l "$(APP_DESCRIPTION) v$(APP_VERSION)" -p "$(APP_AUTHOR)" -i $(BANNER_ICON) -o meta/icon.icn
 	@"$(MAKEROM)" -f cia -o "$(TARGET).cia" -DAPP_ENCRYPTED=false -target t \
 		-ver $(APP_TITLE_VERSION) -elf "$(OUTPUT).elf" -icon meta/icon.icn -banner meta/banner.bnr \
 		-rsf meta/app.rsf
@@ -120,7 +135,7 @@ $(OUTPUT).3dsx	: $(OUTPUT).elf $(_3DSXDEPS)
 $(OUTPUT).elf	: $(OFILES)
 
 # Bottom-screen UI atlas, made from the game's bitmaps (data/gfx) on every build
-UI_SRC := $(TOPDIR)/../tools/make_3ds_assets.py $(TOPDIR)/../tools/prepare_data.py $(wildcard $(TOPDIR)/../data/gfx/*.bmp)
+UI_SRC := $(TOPDIR)/../tools/make_3ds_assets.py $(TOPDIR)/../tools/prepare_data.py $(wildcard $(TOPDIR)/../data/gfx/*.bmp) $(wildcard $(TOPDIR)/uikit/*.png)
 ui.t3x ui.h &: $(UI_SRC)
 	@echo ui.t3x
 	@python3 $(TOPDIR)/../tools/make_3ds_assets.py ui $(TOPDIR)/../data uigfx

@@ -388,6 +388,9 @@ void JInputText::SetText(const std::string& t, int lim) {
 static const char PICKER[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.";
 static const int PICKER_N = (int)sizeof(PICKER) - 1;
 
+char JInputText::Candidate() const {
+    return procType == INPUT && padActive && (int)text.size() < limit ? PICKER[padChar] : 0;
+}
 void JInputText::StartInput() {
     procType = INPUT;
     padActive = false;
@@ -457,7 +460,7 @@ void JInputText::DrawScreen() {
     }
     cursor->SetPosition(cx, y + 41);
     cursor->Draw(lpSurface);
-    if (padActive || PlatformHasGamepad()) {
+    if ((padActive || PlatformHasGamepad()) && !PlatformFixedScreen()) {  // fixed screen: the touch screen has the buttons
         std::string hint = Tr("NAME_PAD_HINT");
         ascii->DrawText((DDGetScreenWidth() - ascii->TextWidth(hint.c_str())) / 2, y + winFrame1->Height() + 24, hint.c_str());
     }

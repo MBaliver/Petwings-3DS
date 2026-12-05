@@ -69,8 +69,9 @@ u32 g_keyboardAt = 0;      // open the software keyboard at this g_ticks (0 = no
 bool g_keyboardNow = false;
 
 // touch buttons, registered while drawing the bottom screen
-enum ButtonId { BTN_NONE = -1, BTN_PAUSE, BTN_RESUME, BTN_QUIT, BTN_KEYBOARD,
-                BTN_MENU = 100 };  // + row * 4 + (0 activate, 1 decrease, 2 increase)
+enum ButtonId { BTN_NONE = -1, BTN_PAUSE, BTN_RESUME, BTN_QUIT, BTN_KEYBOARD, BTN_CANCEL, BTN_DONE, BTN_DELETE, BTN_BACK,
+                BTN_MENU = 100 };  // + row * 4 + (0 activate, 1 decrease, 2 increase, 3 volume slider)
+constexpr float SLIDER_X = 146, SLIDER_W = 116;  // volume slider track on the options screen
 struct Button { float x, y, w, h; int id; };
 std::vector<Button> g_buttons;
 int g_touchButton = BTN_NONE;
@@ -395,7 +396,8 @@ void PlatformSetupScreen(bool gameplay) {
 }
 
 // ======================================================================= pause / navigation
-static int g_pauseSel = 0;  // 0 = resume, 1 = main menu
+static int g_pauseSel = 0;  // 0 = resume, 1 = quit to title
+static bool g_quitArmed = false;  // "Quit to title" was chosen once: the second time quits
 
 static bool InGameplay() {
     APPDATA* a = GetAppData();
@@ -410,6 +412,7 @@ static void SetPaused(bool p, bool countdown = true) {
     if (g_paused == p) return;
     g_paused = p;
     g_pauseSel = 0;
+    g_quitArmed = false;
     GetAppData()->fFlippingPaused = p;
     g_countdown = 0;
     if (p) PauseMidi();
@@ -464,12 +467,20 @@ static void PressButton(int id) {
     switch (id) {
     case BTN_PAUSE: if (InGameplay()) { SoundPlay(11); SetPaused(true); } break;
     case BTN_RESUME: SoundPlay(3); SetPaused(false); break;
-    case BTN_QUIT: SoundPlay(3); BackToTitle(); break;
+    case BTN_QUIT:
+        if (g_quitArmed) { SoundPlay(3); BackToTitle(); }
+        else { SoundPlay(11); g_pauseSel = 1; g_quitArmed = true; }
+        break;
+    case BTN_CANCEL: SoundPlay(11); g_quitArmed = false; break;
     case BTN_KEYBOARD: SoundPlay(11); g_keyboardNow = true; break;
+    case BTN_DONE: g_padLatch |= KEY_START; break;   // the name entry reads these as the buttons
+    case BTN_DELETE: g_padLatch |= KEY_B; break;
+    case BTN_BACK: if (GetAppData()->gameState == IN_RANKING) { SoundPlay(3); BackToTitle(); } break;
     default:
         if (id >= BTN_MENU) {  // the menu screens play their own sounds
             PortMenu& pm = GetPortMenu();
             int k = (id - BTN_MENU) % 4;
+            if (k == 3) break;  // sliders are followed while the stylus is down (PollInput)
             pm.tapRow = (id - BTN_MENU) / 4;
             pm.tapDelta = k == 1 ? -1 : k == 2 ? 1 : 0;
         }
@@ -512,12 +523,16 @@ static void PollInput() {
     if (g_paused) {
         if (pressed & (KEY_DUP | KEY_DDOWN)) {
             int s = pressed & KEY_DUP ? 0 : 1;
-            if (s != g_pauseSel) { g_pauseSel = s; SoundPlay(11); }
+            if (s != g_pauseSel) { g_pauseSel = s; g_quitArmed = false; SoundPlay(11); }
         }
         if (pressed & KEY_A) {
-            SoundPlay(3);
-            if (g_pauseSel == 0) SetPaused(false); else BackToTitle();
-        } else if (pressed & (KEY_START | KEY_B)) {
+            if (g_pauseSel == 0) { SoundPlay(3); SetPaused(false); }
+            else if (!g_quitArmed) { SoundPlay(11); g_quitArmed = true; }
+            else { SoundPlay(3); BackToTitle(); }
+        } else if (pressed & KEY_B) {
+            if (g_quitArmed) { SoundPlay(11); g_quitArmed = false; }
+            else SetPaused(false);
+        } else if (pressed & KEY_START) {
             SetPaused(false);
         }
         consume(pressed);
@@ -554,6 +569,17 @@ static void PollInput() {
         g_touchDown = false;
         if (g_touchButton != BTN_NONE && ButtonAt(g_touch.px, g_touch.py) == g_touchButton) PressButton(g_touchButton);
         g_touchButton = BTN_NONE;
+    }
+    // volume sliders: the value walks towards the stylus, one step per game tick
+    if (g_touchDown && g_touchButton >= BTN_MENU && (g_touchButton - BTN_MENU) % 4 == 3) {
+        PortMenu& pm = GetPortMenu();
+        int row = (g_touchButton - BTN_MENU) / 4;
+        if (pm.kind == PortMenu::OPTIONS && pm.interactive && pm.tapRow < 0 && row < (int)pm.values.size()) {
+            int cur = atoi(pm.values[row].c_str());  // "OFF" = 0
+            int want = (int)lroundf((g_touch.px - SLIDER_X) / SLIDER_W * 10.0f);
+            want = std::max(0, std::min(10, want));
+            if (want != cur) { pm.tapRow = row; pm.tapDelta = want > cur ? 1 : -1; }
+        }
     }
 }
 
@@ -935,42 +961,129 @@ void Background() {
                       Rgba(10, 40, 110, 90), Rgba(10, 40, 110, 90));
 }
 
-void TopBar(const char* title, const char* right = nullptr, u32 rightColor = INK_SOFT) {
-    C2D_DrawRectangle(0, 0, 0.5f, BOT_W, 26, WHITE, WHITE, Rgba(228, 236, 247), Rgba(228, 236, 247));
-    C2D_DrawRectSolid(0, 26, 0.5f, BOT_W, 1, Rgba(160, 182, 212));
-    C2D_DrawRectangle(0, 27, 0.5f, BOT_W, 4, Rgba(8, 30, 80, 50), Rgba(8, 30, 80, 50), Rgba(8, 30, 80, 0), Rgba(8, 30, 80, 0));
-    Text(title, 10, 5, 0.55f, INK);
-    if (right) Text(right, BOT_W - 10, 6, 0.5f, rightColor, RIGHT);
-}
-
-// bottom bar: button hints (system font glyphs:  = A,  = B,  = X,  = +Control Pad)
-void BottomBar(const char* hints, float hintsX = BOT_W - 10) {
-    C2D_DrawRectangle(0, BOT_H - 30, 0.5f, BOT_W, 4, Rgba(8, 30, 80, 0), Rgba(8, 30, 80, 0), Rgba(8, 30, 80, 50), Rgba(8, 30, 80, 50));
-    C2D_DrawRectangle(0, BOT_H - 26, 0.5f, BOT_W, 26, Rgba(244, 248, 253), Rgba(244, 248, 253), Rgba(220, 230, 244), Rgba(220, 230, 244));
-    C2D_DrawRectSolid(0, BOT_H - 27, 0.5f, BOT_W, 1, Rgba(160, 182, 212));
-    if (hints) Text(hints, hintsX, BOT_H - 21, 0.48f, INK_SOFT, RIGHT);
-}
-
 bool ButtonPressedLook(int id) {
     return g_touchDown && g_touchButton == id && ButtonAt(g_touch.px, g_touch.py) == id;
 }
 
-void ButtonBox(float x, float y, float w, float h, const char* label, int id, bool primary, float size = 0.55f) {
+// ----------------------------------------------------------------------- v1.1 kit
+// Pieces baked by tools/make_3ds_uikit.py (3ds/uikit/*.png), packed into the UI atlas.
+// White cards, orange accents, one selector: an orange ring on cards and rows, an orange fill on
+// buttons. A pressed button sinks 2 px, loses its shadow and darkens.
+const u32 ORANGE = Rgba(224, 127, 8), DEEP = Rgba(176, 80, 20), DANGER = Rgba(204, 64, 56), GREY = Rgba(90, 90, 90);
+
+// part of an atlas image, stretched to a destination rectangle
+void Part(C2D_Image img, float sx, float sy, float sw, float sh, float dx, float dy, float dw, float dh,
+          const C2D_ImageTint* tint) {
+    if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return;
+    const Tex3DS_SubTexture* s = img.subtex;
+    float fx0 = sx / s->width, fx1 = (sx + sw) / s->width, fy0 = sy / s->height, fy1 = (sy + sh) / s->height;
+    Tex3DS_SubTexture p;
+    p.width = (u16)sw;
+    p.height = (u16)sh;
+    p.left = s->left + (s->right - s->left) * fx0;
+    p.right = s->left + (s->right - s->left) * fx1;
+    // same for images tex3ds rotated in the atlas: there top/bottom run along u, still top to bottom
+    p.top = s->top + (s->bottom - s->top) * fy0;
+    p.bottom = s->top + (s->bottom - s->top) * fy1;
+    C2D_Image part = {img.tex, &p};
+    C2D_DrawImageAt(part, dx, dy, 0.5f, tint, dw / sw, dh / sh);
+}
+
+// 9-slice: caps keep their size, the middle stretches. ct = cb = 0: 3-slice (whole height scales).
+void Slice(size_t idx, float x, float y, float w, float h, float cl, float ct, float cr, float cb,
+           const C2D_ImageTint* tint = nullptr) {
+    C2D_Image img = Img(idx);
+    float W = img.subtex->width, H = img.subtex->height;
+    x = roundf(x); y = roundf(y); w = roundf(w); h = roundf(h);
+    float dl = cl, dr = cr, dt = ct, db = cb;
+    if (dl + dr > w) { dl = floorf(w / 2); dr = w - dl; }
+    if (dt + db > h) { dt = floorf(h / 2); db = h - dt; }
+    const float sxs[4] = {0, cl, W - cr, W}, dxs[4] = {x, x + dl, x + w - dr, x + w};
+    const float sys[4] = {0, ct, H - cb, H}, dys[4] = {y, y + dt, y + h - db, y + h};
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++)
+            Part(img, sxs[c], sys[r], sxs[c + 1] - sxs[c], sys[r + 1] - sys[r], dxs[c], dys[r], dxs[c + 1] - dxs[c],
+                 dys[r + 1] - dys[r], tint);
+}
+void Slice3(size_t idx, float x, float y, float w, float h, float cap, const C2D_ImageTint* tint = nullptr) {
+    Slice(idx, x, y, w, h, cap, 0, cap, 0, tint);
+}
+
+// text by its middle line; px as in the mockups (17 = smallest). Returns the width drawn.
+float Px(float px) { return px * 0.0305f; }
+float LabelW(const char* s, float px) { return TextWidth(s, Px(px)); }
+float Label(const char* s, float x, float cy, float px, u32 col, Align al = LEFT, float maxw = 0) {
+    float size = Px(px), w = TextWidth(s, size);
+    if (maxw > 0 && w > maxw) { size *= maxw / w; w = maxw; }
+    Text(s, roundf(x), roundf(cy - 15.0f * size), size, col, al);
+    return w;
+}
+
+void Icon(size_t idx, float cx, float cy) { C2D_DrawImageAt(Img(idx), roundf(cx - 13), roundf(cy - 14), 0.5f); }
+
+// the selector
+void Ring(float x, float y, float w, float h) {
+    C2D_ImageTint t;
+    C2D_PlainImageTint(&t, (ORANGE & 0x00FFFFFF) | (u32)(215 + 40 * sinf(g_ticks * 0.1f)) << 24, 0);
+    Slice(ui_ring_idx, x - 7, y - 7, w + 14, h + 14, 19, 19, 19, 19, &t);
+}
+
+void Plate(float x, float y, float w, float h, size_t skin = ui_skin_white_idx) {
+    Slice(ui_shadow_idx, x - 7, y - 5, w + 14, h + 14, 19, 17, 19, 21);
+    Slice(skin, x, y, w, h, 12, 12, 12, 12);
+}
+
+// Button: white, orange when selected. Returns how far its content moves down (2 while pressed).
+float Btn(float x, float y, float w, float h, int id, bool sel, size_t skin = ui_skin_white_idx) {
     if (id != BTN_NONE) g_buttons.push_back({x, y, w, h, id});
-    bool down = id != BTN_NONE && ButtonPressedLook(id);
-    float r = std::min(h / 2, 12.0f);
-    RoundRect(x, y + 2, w, h, r, Rgba(8, 30, 80, 70), Rgba(8, 30, 80, 70));
-    if (primary) {
-        RoundRect(x - 1, y - 1, w + 2, h + 2, r + 1, Rgba(120, 190, 255), Rgba(20, 80, 170));
-        RoundRect(x, y + (down ? 1 : 0), w, h, r, down ? Rgba(40, 120, 215) : Rgba(84, 168, 250),
-                  down ? Rgba(22, 86, 180) : Rgba(30, 110, 215));
-        C2D_DrawRectangle(x + r, y + 2 + (down ? 1 : 0), 0.5f, w - 2 * r, h * 0.35f, Rgba(255, 255, 255, 70),
-                          Rgba(255, 255, 255, 70), Rgba(255, 255, 255, 0), Rgba(255, 255, 255, 0));
-    } else {
-        RoundRect(x - 1, y - 1, w + 2, h + 2, r + 1, WHITE, Rgba(150, 172, 204));
-        RoundRect(x, y + (down ? 1 : 0), w, h, r, down ? Rgba(214, 226, 242) : WHITE, down ? Rgba(200, 214, 234) : Rgba(226, 235, 247));
+    if (sel && skin == ui_skin_white_idx) skin = ui_skin_orange_idx;
+    if (id != BTN_NONE && ButtonPressedLook(id)) {
+        C2D_ImageTint t;
+        C2D_PlainImageTint(&t, Rgba(0, 0, 0, 255), 0.16f);
+        Slice(skin, x, y + 2, w, h, 12, 12, 12, 12, &t);
+        return 2;
     }
-    Text(label, x + w / 2, y + (h - 30 * size) / 2 + (down ? 1 : 0), size, primary ? WHITE : INK, CENTER);
+    Plate(x, y, w, h, skin);
+    return 0;
+}
+
+void Header(const char* t, bool danger = false) {
+    float w = std::max(110.0f, LabelW(t, 19) + 30);
+    Slice3(danger ? ui_header_red_idx : ui_header_idx, 160 - w / 2, 6, w, 24, 12);
+    Label(t, 160, 18, 19, danger ? DANGER : DEEP, CENTER);
+}
+
+// corner tab at the bottom: left = B actions (back, cancel, delete), right = START (pause)
+void Tab(bool right, const char* t, const char* glyph, int id, bool sel = false) {
+    float x = right ? 200 : 0;
+    if (id != BTN_NONE) g_buttons.push_back({x, 204, 120, 36, id});
+    bool down = id != BTN_NONE && ButtonPressedLook(id);
+    C2D_ImageTint tint;
+    if (sel) C2D_PlainImageTint(&tint, down ? DEEP : Rgba(214, 110, 20), 0.75f);  // picked with the +Control Pad
+    else C2D_PlainImageTint(&tint, Rgba(0, 0, 0, 255), down ? 0.2f : 0.0f);
+    C2D_DrawImageAt(Img(right ? ui_tab_r_idx : ui_tab_l_idx), right ? 196 : 0, 200 + (down ? 2 : 0), 0.5f, &tint);
+    float cx = x + 60 + (right ? 4 : -4), cy = 225 + (down ? 2 : 0), tw = LabelW(t, 21);
+    if (glyph[1]) {  // START
+        float gx = roundf(cx - (tw + 57) / 2);
+        C2D_DrawImageAt(Img(ui_startpill_idx), gx, cy - 10, 0.5f);
+        Label(glyph, gx + 26, cy, 17, GREY, CENTER);
+        Label(t, gx + 57, cy, 21, WHITE);
+    } else {
+        float gx = roundf(cx - (tw + 24) / 2);
+        C2D_DrawImageAt(Img(ui_disc_idx), gx, cy - 10, 0.5f);
+        Label(glyph, gx + 9.5f, cy, 18, GREY, CENTER);
+        Label(t, gx + 24, cy, 21, WHITE);
+    }
+}
+
+void Dots(float y) {
+    for (float x = 24; x <= 296; x += 8) C2D_DrawImageAt(Img(ui_dot_idx), x, y, 0.5f);
+}
+
+void CreditLine(float cy, float px) {
+    const char* t = "Port by MBaliver  ·  © Saito Games";
+    Label(t, 160, cy + 1, px, Rgba(8, 30, 80, 170), CENTER);
+    Label(t, 160, cy, px, WHITE, CENTER);
 }
 
 void PauseIcon(float x, float y, u32 c) {
@@ -982,99 +1095,112 @@ void PauseIcon(float x, float y, u32 c) {
 void GameScreen(JGame* game) {
     JMyChara* me = game->myChara;
     char buf[64];
-    snprintf(buf, sizeof buf, "Stage %d-%02d", game->episode, game->gameLevel);
     bool boss = game->bossChara && !game->bossChara->Dead();
-    TopBar(g_testMode ? "PetWings  \u2022 TEST" : "PetWings", buf);
-    if (boss && (g_ticks / 20) % 2 == 0) {
-        float w = TextWidth("BOSS", 0.45f) + 16;
-        float x = BOT_W - 10 - TextWidth(buf, 0.5f) - 8 - w;
-        RoundRect(x, 5, w, 17, 8, Rgba(240, 84, 104), Rgba(200, 40, 64));
-        Text("BOSS", x + w / 2, 6, 0.45f, WHITE, CENTER);
-    }
-
-    // pet portrait + life + potions
-    Card(8, 36, 304, 102);
-    float bob = sinf(g_ticks * 0.07f) * 3.0f;
-    bool hurt = me && me->state == JMyChara::FLASH;
-    bool dead = me && me->state == JMyChara::DEAD;
-    float petAlpha = hurt && (g_ticks / 4) % 2 ? 0.35f : 1.0f;
-    RoundRect(16, 44, 112, 86, 8, Rgba(150, 214, 255), Rgba(84, 160, 238));
-    for (int i = 0; i < 3; i++) {  // drifting clouds behind the pet
-        float cx = 16 + fmodf(g_ticks * (0.3f + i * 0.15f) + i * 47, 140.0f) - 14;
-        float cy = 56 + i * 24;
-        if (cx > 22 && cx < 122) C2D_DrawCircleSolid(cx, cy, 0.5f, 5 + i, Rgba(255, 255, 255, 120));
-    }
-    Sprite(ui_pet_idx, 72, 88 + (dead ? 4 : bob), 0.78f, petAlpha, dead ? Rgba(120, 130, 150) : 0, dead ? 0.8f : 0);
+    snprintf(buf, sizeof buf, "%s %d-%02d%s", boss ? "Boss " : "Stage", game->episode, game->gameLevel,
+             g_testMode ? "  ·  TEST" : "");
+    Header(buf, boss);
 
     int life = me ? me->life : 0;
-    Text("LIFE", 140, 43, 0.5f, INK_SOFT);
-    int slots = std::max(5, std::min(life, 8));
-    for (int i = 0; i < slots; i++) {
-        float x = 150 + i * 20.0f, y = 70;
-        if (i < life) {
-            float s = (life == 1) ? 1.0f + 0.12f * sinf(g_ticks * 0.25f) : 1.0f;
-            Sprite(ui_heart0_idx + (g_ticks / 7) % 4, x, y, s);  // same animation as the top HUD
-        } else {
-            Sprite(ui_heart0_idx, x, y, 1.0f, 0.3f, Rgba(110, 130, 160), 1.0f);
-        }
+    bool dead = me && me->state == JMyChara::DEAD;
+    Plate(12, 38, 296, 158);
+    if (life <= 2 && !dead) {  // low life: only the hearts' band changes colour
+        Slice(ui_low_band_idx, 17, 43, 286, 46, 10, 10, 10, 10);
+        Slice3(ui_pill_red_idx, 240, 55, 54, 22, 11);
+        Label("LOW", 267, 66, 17, WHITE, CENTER);
     }
-    Text("POTIONS", 140, 86, 0.5f, INK_SOFT);
-    Sprite(ui_potion_idx, 150, 116);
+    int slots = std::max(5, std::min(life, 8));
+    float size = slots <= 5 ? 36 : 31, pitch = slots <= 5 ? 40 : 34;
+    for (int i = 0; i < slots; i++) {
+        float s = size / 36.0f;
+        if (i < life && life == 1) s *= 1.0f + 0.1f * sinf(g_ticks * 0.25f);
+        Sprite(i < life ? ui_heart_idx : ui_heart_empty_idx, 24 + size / 2 + i * pitch, 66, s);
+    }
+    Dots(93);
+    Sprite(ui_potion_l_idx, 46, 122);
     snprintf(buf, sizeof buf, "%d", me ? me->potionCount : 0);
-    Text(buf, 166, 102, 0.85f, INK);
+    Label(buf, 76, 123, 44, INK);
+    bool hurt = me && me->state == JMyChara::FLASH;
+    float petAlpha = hurt && (g_ticks / 4) % 2 ? 0.35f : 1.0f;
+    float petScale = 52.0f / Img(ui_petfly_idx).subtex->width;
+    Sprite(ui_petfly_idx, 262, 122 + (dead ? 3 : sinf(g_ticks * 0.07f) * 2.0f), petScale, petAlpha,
+           dead ? Rgba(120, 130, 150) : 0, dead ? 0.8f : 0);
+    Dots(151);
 
     // shot power (5 power-ups at 50, 100, ... 250 potions)
-    Card(8, 146, 304, 56);
     int lv = me ? me->fireLevel : 0;
-    if (boss) {
-        Text("Boss battle!", 18, 151, 0.5f, RED);
-    } else {
-        Text("POWER", 18, 151, 0.5f, INK_SOFT);
-    }
+    bool max = lv >= 5;
     snprintf(buf, sizeof buf, "Lv %d", lv + 1);
-    Text(buf, 302, 150, 0.55f, lv >= 5 ? GOLD : ACCENT, RIGHT);
-    const float gx = 18, gy = 172, gw = 284, gh = 10, gap = 4;
-    float segW = (gw - gap * 5) / 6;
+    Label(max ? "MAX" : buf, 24, 174, 27, max ? Rgba(170, 88, 7) : INK);
     float progress = 0;
-    if (me && lv < 5) progress = std::max(0.0f, std::min(1.0f, (me->potionCount - 50.0f * lv) / 50.0f));
+    if (me && !max) progress = std::max(0.0f, std::min(1.0f, (me->potionCount - 50.0f * lv) / 50.0f));
     for (int i = 0; i < 6; i++) {
-        float x = gx + i * (segW + gap);
-        RoundRect(x, gy, segW, gh, 5, Rgba(206, 218, 234), Rgba(222, 231, 243));
+        float x = roundf(100 + i * 33.4f);
+        Slice3(ui_pw_slot_idx, x, 163, 29, 22, 6);
         float fill = i <= lv ? 1.0f : (i == lv + 1 ? progress : 0.0f);
-        if (fill > 0) {
-            u32 a = i <= lv ? (lv >= 5 ? Rgba(255, 210, 90) : Rgba(110, 190, 255)) : Rgba(170, 214, 255);
-            u32 b = i <= lv ? (lv >= 5 ? Rgba(232, 150, 20) : Rgba(36, 120, 222)) : Rgba(120, 176, 236);
-            RoundRect(x, gy, std::max(gh, segW * fill), gh, 5, a, b);
-        }
+        if (fill > 0.1f) Slice3(ui_pw_fill_idx, x, 163, std::max(6.0f, roundf(29 * fill)), 22, 6);
     }
-    if (lv < 5) snprintf(buf, sizeof buf, "Next power-up at %d potions", 50 * (lv + 1));
-    else snprintf(buf, sizeof buf, "Maximum power!");
-    Text(buf, 18, 183, 0.46f, INK_SOFT);
-
-    BottomBar(g_testMode ? "SELECT Skip level    \uE000 Shoot" : "\uE000 Shoot    \uE006 Move");
-    ButtonBox(6, BOT_H - 24, 80, 21, "", BTN_PAUSE, false, 0.45f);
-    PauseIcon(16, BOT_H - 19, INK);
-    Text("Pause", 30, BOT_H - 21, 0.45f, INK);
+    Tab(true, "Pause", "START", BTN_PAUSE);
 }
 
 void PauseScreen() {
-    TopBar("Paused");
-    Card(20, 40, 280, 160, 14);
-    Sprite(ui_petfly_idx, 160, 78 + sinf(g_ticks * 0.06f) * 3.0f, 0.6f);
-    ButtonBox(40, 114, 240, 36, "Resume", BTN_RESUME, g_pauseSel == 0, 0.65f);
-    ButtonBox(40, 158, 240, 36, "Main menu", BTN_QUIT, g_pauseSel == 1, 0.65f);
-    BottomBar(" Choose     OK");
+    C2D_DrawRectSolid(0, 0, 0.5f, BOT_W, BOT_H, Rgba(10, 24, 64, 110));
+    Header("Paused");
+    Sprite(ui_petfly_idx, 160, 60 + sinf(g_ticks * 0.06f) * 2.0f, 56.0f / Img(ui_petfly_idx).subtex->width);
+    bool on = g_pauseSel == 0 && !g_quitArmed;
+    float dy = Btn(24, 90, 272, 48, BTN_RESUME, on);
+    float gx = 160 - (LabelW("Resume", 28) + 22) / 2;
+    Icon(on ? ui_ic_play_w_idx : ui_ic_play_idx, gx + 6, 114 + dy);
+    Label("Resume", gx + 22, 114 + dy, 28, on ? WHITE : INK);
+    if (g_quitArmed) {  // the only fully coloured card: a deliberate warning
+        dy = Btn(24, 148, 272, 48, BTN_QUIT, false, ui_skin_red_idx);
+        Label("Tap again to quit", 160, 172 + dy, 26, WHITE, CENTER);
+        Tab(false, "Cancel", "B", BTN_CANCEL);
+    } else {
+        on = g_pauseSel == 1;
+        dy = Btn(24, 148, 272, 48, BTN_QUIT, on);
+        gx = 160 - (LabelW("Quit to title", 26) + 28) / 2;
+        Icon(on ? ui_ic_home_w_idx : ui_ic_home_idx, gx + 10, 171 + dy);
+        Label("Quit to title", gx + 28, 172 + dy, 26, on ? WHITE : INK);
+    }
 }
 
 void NameScreen() {
-    TopBar("New record!", nullptr);
-    Card(16, 40, 288, 160, 14);
-    Sprite(ui_potion_idx, 160, 64 + sinf(g_ticks * 0.1f) * 2.0f, 1.3f);
-    Text("You made the ranking!", 160, 82, 0.62f, INK, CENTER);
-    Text("Type your name, or pick", 160, 104, 0.5f, INK_SOFT, CENTER);
-    Text("letters with  and .", 160, 120, 0.5f, INK_SOFT, CENTER);
-    ButtonBox(50, 148, 220, 38, " Keyboard", BTN_KEYBOARD, true, 0.6f);
-    BottomBar(" Delete    START Done");
+    JGame* game = GetCurrentGame();
+    char buf[64];
+    Header("New record!");
+    Plate(12, 38, 296, 94);
+    if (game && game->myChara) {
+        Sprite(ui_potion_s_idx, 34, 57);
+        snprintf(buf, sizeof buf, "%d", (int)game->myChara->potionCount);
+        Label(buf, 52, 58, 26, INK);
+        snprintf(buf, sizeof buf, "Stage %d-%02d", game->episode, game->gameLevel);
+        Label(buf, 296, 58, 19, INK_SOFT, RIGHT);
+    }
+    Slice(ui_skin_field_idx, 22, 76, 276, 46, 12, 12, 12, 12);
+    std::string name = game && game->inputText ? game->inputText->GetText() : "";
+    char cand = game && game->inputText ? game->inputText->Candidate() : 0;
+    // long names shrink to fit the field
+    float px = 32, room = 244;
+    std::string all = name + (cand ? std::string(1, cand) : "");
+    float fullW = LabelW(all.c_str(), px);
+    if (fullW > room) px *= room / fullW;
+    float x = 34 + Label(name.c_str(), 34, 99, px, INK);
+    if (cand) {  // letter being picked with the +Control Pad
+        char c[2] = {cand, 0};
+        if ((g_ticks / 16) % 2 == 0) Label(c, x, 99, px, ORANGE);
+        x += LabelW(c, px);
+    }
+    if ((g_ticks / 30) % 2 == 0) C2D_DrawRectSolid(roundf(x + 3), 84, 0.5f, 3, 30, ORANGE);
+
+    float dy = Btn(12, 142, 156, 48, BTN_KEYBOARD, true);
+    float gx = 12 + (156 - LabelW("Keyboard", 25) - 32) / 2;
+    Icon(ui_ic_keyboard_w_idx, gx + 12, 166 + dy);
+    Label("Keyboard", gx + 32, 166 + dy, 25, WHITE);
+    dy = Btn(178, 142, 130, 48, BTN_DONE, false);
+    gx = 178 + (130 - LabelW("Done", 25) - 26) / 2;
+    Icon(ui_ic_check_idx, gx + 9, 166 + dy);
+    Label("Done", gx + 26, 166 + dy, 25, INK);
+    Tab(false, "Delete", "B", BTN_DELETE);
 }
 
 // "MUSIC VOLUME" -> "Music volume"
@@ -1085,109 +1211,91 @@ std::string Pretty(const std::string& s) {
     return out;
 }
 
-// footer credits: the port and the original game, alternating with a cross-fade
-void Credits() {
-    const u32 period = 240;  // 4 s each
-    u32 t = g_ticks % (period * 2);
-    const char* line = t < period ? "Port by MBaliver" : "© Saito Games";
-    u32 k = t % period;
-    float a = k < 20 ? k / 20.0f : k > period - 20 ? (period - k) / 20.0f : 1.0f;
-    Text(line, 10, BOT_H - 22, 0.52f, (INK_SOFT & 0x00FFFFFF) | (u32)(a * 255) << 24);
-}
-
-void Arrow(float cx, float cy, bool left, u32 c) {
-    float d = left ? -1.0f : 1.0f;
-    C2D_DrawTriangle(cx + 5 * d, cy, c, cx - 4 * d, cy - 7, c, cx - 4 * d, cy + 7, c, 0.5f);
-}
-
-// One look for every title-menu item, so the selection reads the same everywhere: white tile when
-// idle; the selected one turns blue, lifts a little and gets a soft white rim.
-void MenuTile(float x, float y, float w, float h, float r, bool sel, bool down) {
-    float lift = sel && !down ? -2.0f + sinf(g_ticks * 0.08f) * 1.0f : (down ? 1.0f : 0.0f);
-    RoundRect(x, y + 3, w, h, r, Rgba(8, 30, 80, sel ? 90 : 55), Rgba(8, 30, 80, sel ? 90 : 55));
-    y += lift;
-    if (sel) {
-        RoundRect(x - 2, y - 2, w + 4, h + 4, r + 2, Rgba(255, 255, 255, 230), Rgba(200, 225, 255, 230));
-        RoundRect(x, y, w, h, r, Rgba(84, 168, 250), Rgba(28, 104, 210));
-        C2D_DrawRectangle(x + r, y + 2, 0.5f, w - 2 * r, h * 0.3f, Rgba(255, 255, 255, 60), Rgba(255, 255, 255, 60),
-                          Rgba(255, 255, 255, 0), Rgba(255, 255, 255, 0));
-    } else {
-        RoundRect(x - 1, y - 1, w + 2, h + 2, r + 1, WHITE, Rgba(150, 175, 210));
-        RoundRect(x, y, w, h, r, WHITE, Rgba(228, 237, 248));
-    }
-}
-
-// Title menu: episodes are the main action (big tiles); Ranking and Options sit below, smaller.
-// No Exit: on the 3DS you leave with HOME, like retail games.
+// Title menu: three episode cards (always white; the ring shows the one picked with the
+// +Control Pad), Ranking and Options below. No Exit: on the 3DS you leave with HOME.
 void TitleMenu(const PortMenu& pm) {
-    auto item = [&](int i, float x, float y, float w, float h, float r) {
-        int id = pm.interactive ? BTN_MENU + i * 4 : BTN_NONE;
-        if (id != BTN_NONE) g_buttons.push_back({x, y, w, h, id});
-        bool sel = pm.sel == i, down = id != BTN_NONE && ButtonPressedLook(id);
-        MenuTile(x, y, w, h, r, sel, down);
-        return sel ? -2.0f + sinf(g_ticks * 0.08f) * 1.0f : (down ? 1.0f : 0.0f);
-    };
+    Header("Choose an episode");
     if (g_testMode) {
-        float w = TextWidth("TEST MODE", 0.42f) + 14;
-        RoundRect(8, 6, w, 17, 8, Rgba(240, 84, 104), Rgba(200, 40, 64));
-        Text("TEST MODE", 8 + w / 2, 7, 0.42f, WHITE, CENTER);
+        Slice3(ui_pill_red_idx, 262, 7, 50, 22, 11);
+        Label("TEST", 287, 18, 17, WHITE, CENTER);
     }
-    Text("Choose an episode", 160, 7, 0.55f, Rgba(8, 30, 80, 140), CENTER);
-    Text("Choose an episode", 160, 6, 0.55f, WHITE, CENTER);
     for (int i = 0; i < 3; i++) {
-        float x = 10 + i * 102.0f, y = 32, w = 96, h = 112;
-        float dy = item(i, x, y, w, h, 12);
-        bool sel = pm.sel == i;
-        char num[12];
-        snprintf(num, sizeof num, "%d", i + 1);
-        Text("Episode", x + w / 2, y + dy + 18, 0.55f, sel ? Rgba(225, 240, 255) : INK_SOFT, CENTER);
-        Text(num, x + w / 2, y + dy + 38, 1.7f, sel ? WHITE : INK, CENTER);
+        float x = 14 + i * 100.0f, y = 40, w = 92, h = 100;
+        int id = pm.interactive ? BTN_MENU + i * 4 : BTN_NONE;
+        float dy = Btn(x, y, w, h, id, false);
+        C2D_ImageTint t;
+        C2D_PlainImageTint(&t, Rgba(0, 0, 0, 255), dy > 0 ? 0.16f : 0.0f);
+        C2D_DrawImageAt(Img(ui_thumb1_idx + i), x + 6, y + dy + 6, 0.5f, &t);
+        char name[16];
+        snprintf(name, sizeof name, "Episode %d", i + 1);
+        Label(name, x + w / 2, y + dy + 82, 21, INK, CENTER);
+        if (pm.sel == i) Ring(x, y, w, h + dy);
     }
     static const char* second[2] = {"Ranking", "Options"};
     for (int k = 0; k < 2; k++) {
-        int i = 3 + k;
-        float x = 10 + k * 153.0f, y = 158, w = 147, h = 36;
-        float dy = item(i, x, y, w, h, 11);
-        Text(second[k], x + w / 2, y + dy + 9, 0.6f, pm.sel == i ? WHITE : INK, CENTER);
+        float x = 14 + k * 150.0f, y = 154, w = 142, h = 44;
+        bool on = pm.sel == 3 + k;
+        float dy = Btn(x, y, w, h, pm.interactive ? BTN_MENU + (3 + k) * 4 : BTN_NONE, on);
+        float gx = x + (w - LabelW(second[k], 23) - 30) / 2;
+        Icon(k == 0 ? (on ? ui_ic_trophy_w_idx : ui_ic_trophy_idx) : (on ? ui_ic_sliders_w_idx : ui_ic_sliders_idx), gx + 11, y + dy + h / 2);
+        Label(second[k], gx + 30, y + dy + h / 2, 23, on ? WHITE : INK);
     }
-    BottomBar(" Choose     OK");
-    Credits();
+    CreditLine(221, 17);
 }
 
 void OptionsMenu(const PortMenu& pm) {
-    TopBar("Options");
+    Header("Options");
     int row = 0, shown = (int)pm.labels.size() - (pm.backRow >= 0);
-    // rows between the top bar and the bottom bar; tighter when the developer rows are there
-    const float pitch = std::min(44.0f, 172.0f / std::max(1, shown)), ch = pitch - 6, bs = std::min(30.0f, ch - 8);
+    // rows between the header and the Back tab; tighter when the developer rows are there
+    const float pitch = floorf(std::min(41.0f, 164.0f / std::max(1, shown))), h = pitch - 5;
     for (int i = 0; i < (int)pm.labels.size(); i++) {
         if (i == pm.backRow) continue;
-        float y = 36 + row * pitch;
+        const float x = 14, y = 40 + row * pitch, w = 292, my = y + h / 2;
         row++;
-        bool sel = pm.sel == i;
-        bool dev = pm.labels[i].compare(0, 4, "DEV ") == 0;  // developer row (test mode)
-        if (sel) RoundRect(7, y - 1, 306, ch + 2, 11, ACCENT, Rgba(24, 96, 196));
-        Card(8, y, 304, ch, 10);
-        const u32 devInk = Rgba(200, 40, 64);
-        Text(Pretty(pm.labels[i]).c_str(), 18, y + ch / 2 - 10, 0.62f, dev ? devInk : sel ? ACCENT : INK);
-        std::string v = i < (int)pm.values.size() ? Pretty(pm.values[i]) : "";
+        const std::string& lab = pm.labels[i];
+        std::string v = i < (int)pm.values.size() ? pm.values[i] : "";
         int base = pm.interactive ? BTN_MENU + i * 4 : BTN_NONE;
-        // value between the arrows; long values shrink to fit
-        const float ax0 = 150, ax1 = 278, room = ax1 - (ax0 + 30) - 8;
-        const float my = y + ch / 2;  // row middle
-        ButtonBox(ax0, my - bs / 2, bs, bs, "", pm.interactive ? base + 1 : BTN_NONE, false);
-        Arrow(ax0 + bs / 2, my, true, INK);
-        float size = 0.62f, w = TextWidth(v.c_str(), size);
-        if (w > room) size *= room / w;
-        Text(v.c_str(), (ax0 + 30 + ax1) / 2, my - 15 * size, size, INK, CENTER);
-        ButtonBox(ax1 + 30 - bs, my - bs / 2, bs, bs, "", pm.interactive ? base + 2 : BTN_NONE, false);
-        Arrow(ax1 + 30 - bs / 2, my, false, INK);
+        bool dev = lab.compare(0, 4, "DEV ") == 0;  // developer row (test mode)
+        bool volume = lab.find(" VOLUME") != std::string::npos;
+        const char* two[2] = {nullptr, nullptr};
+        int which = 0;
+        if (lab == "LAYOUT") { two[0] = "3DS"; two[1] = "Original"; which = v.compare(0, 3, "3DS") == 0 ? 0 : 1; }
+        else if (lab == "WIDESCREEN") { two[0] = "Expanded"; two[1] = "Borders"; which = v == "EXPANDED" ? 0 : 1; }
+
+        Plate(x, y, w, h);
+        if (pm.sel == i) Ring(x + 1, y + 1, w - 2, h - 2);
+        std::string name = Pretty(volume ? lab.substr(0, lab.find(" VOLUME")) : lab);
+        Label(name.c_str(), x + 14, my, 21, dev ? DANGER : INK, LEFT, 108);
+        if (two[0]) {  // two choices: both visible, tap the other one to switch
+            const float sx = 142, sw = 156, sh = std::min(30.0f, h - 6), sy = roundf(my - sh / 2);
+            Slice3(ui_seg_track_idx, sx, sy, sw, sh, 15);
+            for (int k = 0; k < 2; k++) {
+                float kx = sx + k * sw / 2;
+                if (k == which) Slice3(ui_seg_on_idx, kx + 2, sy + 2, sw / 2 - 4, sh - 4, 13);
+                else if (base != BTN_NONE) g_buttons.push_back({kx, y, sw / 2, h, base + 2});
+                Label(two[k], kx + sw / 4, my, 18, k == which ? WHITE : INK_SOFT, CENTER, sw / 2 - 12);
+            }
+        } else if (volume) {  // bar: tap or drag; +Control Pad left/right also works
+            int val = std::max(0, std::min(10, atoi(v.c_str())));
+            const float cy = roundf(my - 1), fw = roundf(SLIDER_W * val / 10.0f);
+            if (base != BTN_NONE) g_buttons.push_back({SLIDER_X - 12, y, SLIDER_W + 24, h, base + 3});
+            Slice3(ui_slider_track_idx, SLIDER_X, cy - 5, SLIDER_W, 10, 5);
+            if (fw > 8) Slice3(ui_slider_fill_idx, SLIDER_X, cy - 5, fw, 10, 5);
+            for (int k = 1; k < 10; k++) C2D_DrawRectSolid(roundf(SLIDER_X + SLIDER_W * k / 10.0f), cy + 8, 0.5f, 1, 2, Rgba(170, 178, 188));
+            C2D_DrawImageAt(Img(ui_knob_idx), SLIDER_X + fw - 14, cy - 14, 0.5f);
+            char num[8];
+            snprintf(num, sizeof num, "%d", val);
+            Label(num, x + w - 8, my, 23, INK, RIGHT);
+        } else {  // any other row: value between two arrows
+            const float bs = std::min(30.0f, h - 4), ax0 = 142, ax1 = 298 - bs;
+            float dy = Btn(ax0, my - bs / 2, bs, bs, base != BTN_NONE ? base + 1 : BTN_NONE, false);
+            Label("‹", ax0 + bs / 2, my + dy - 2, 26, DEEP, CENTER);
+            dy = Btn(ax1, my - bs / 2, bs, bs, base != BTN_NONE ? base + 2 : BTN_NONE, false);
+            Label("›", ax1 + bs / 2, my + dy - 2, 26, DEEP, CENTER);
+            Label(Pretty(v).c_str(), (ax0 + bs + ax1) / 2, my, 19, INK, CENTER, ax1 - ax0 - bs - 8);
+        }
     }
-    BottomBar(" Change     Back");
-    if (pm.backRow >= 0) {
-        ButtonBox(6, BOT_H - 24, 80, 21, "", pm.interactive ? BTN_MENU + pm.backRow * 4 : BTN_NONE, false);
-        Arrow(20, BOT_H - 13, true, INK);
-        Text("Back", 30, BOT_H - 22, 0.5f, INK);
-    }
+    if (pm.backRow >= 0) Tab(false, "Back", "B", pm.interactive ? BTN_MENU + pm.backRow * 4 : BTN_NONE, pm.sel == pm.backRow);
 }
 
 void MenuScreen() {
@@ -1208,12 +1316,9 @@ void MenuScreen() {
     }
     Sprite(ui_logo_idx, 160, 76 + sinf(g_ticks * 0.05f) * 3.0f);
     float x = fmodf(g_ticks * 0.9f, 400.0f) - 40;
-    Sprite(ui_petfly_idx, x, 170 + sinf(g_ticks * 0.08f) * 5.0f, 0.42f);
-    const char* hints = " OK";
-    if (a->gameState == IN_LOGO) hints = " Skip";
-    else if (a->gameState == IN_RANKING) hints = " OK     Back";
-    BottomBar(hints);
-    Credits();
+    Sprite(ui_petfly_idx, x, 152 + sinf(g_ticks * 0.08f) * 5.0f, 0.42f);
+    CreditLine(190, 19);
+    if (a->gameState == IN_RANKING) Tab(false, "Back", "B", BTN_BACK);
 }
 
 }  // namespace ui

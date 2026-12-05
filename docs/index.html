@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PetWings for Nintendo 3DS</title>
+<meta name="description" content="Saito Games' 1999 freeware shooter on the Nintendo 3DS: the game on the top screen, hearts, potions and menus on the touch screen. Free CIA, version 1.1.">
+<link rel="icon" type="image/png" href="img/icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Petwings-3DS">
+<meta property="og:url" content="https://mbaliver.github.io/Petwings-3DS/">
+<meta property="og:title" content="PetWings for Nintendo 3DS">
+<meta property="og:description" content="Saito Games' 1999 freeware shooter on the 3DS: the game on the top screen, hearts, potions and menus on the touch screen. Free CIA, version 1.1.">
+<meta property="og:image" content="https://mbaliver.github.io/Petwings-3DS/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The PetWings logo and the green winged pet beside the game running on the two screens of a 3DS">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="PetWings for Nintendo 3DS">
+<meta name="twitter:description" content="Saito Games' 1999 freeware shooter on the 3DS. Free CIA, version 1.1.">
+<meta name="twitter:image" content="https://mbaliver.github.io/Petwings-3DS/og.png">
+<style>
+  :root { --ink: #24344f; --soft: #62748e; --line: #b9c2cc; --edge: #8e979f; --orange: #d4663a; --deep: #b0501e; --paper: #f6f8fa; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--ink);
+    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #3f72d8 url(img/tile.png) 0 0 / 80px 80px; image-rendering: pixelated;
+  }
+  img { max-width: 100%; height: auto; }
+  .px { image-rendering: pixelated; image-rendering: crisp-edges; }
+  a { color: var(--deep); }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0 16px 48px; image-rendering: auto; }
+
+  header { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: end; padding: 28px 0 0; }
+  header h1 { margin: 0; line-height: 0; }
+  header h1 img { width: 598px; }
+  .pet { width: 260px; margin: 0 0 -34px; position: relative; z-index: 1; }
+
+  main { background: var(--paper); border-radius: 14px; border-bottom: 4px solid var(--edge); padding: 8px 36px 28px; }
+  section { padding: 30px 0 34px; border-bottom: 3px dotted var(--line); }
+  section:last-child { border-bottom: 0; padding-bottom: 6px; }
+  h3 { font-size: 1.05rem; margin: 0 0 6px; }
+  .banner { margin-top: 18px; max-width: 400px; } .banner img { display: block; width: 100%; border-radius: 8px; }
+  h2 { font-size: 1.45rem; margin: 0 0 12px; line-height: 1.2; }
+  p { margin: 0 0 12px; max-width: 64ch; }
+  .soft { color: var(--soft); }
+
+  .top { display: grid; grid-template-columns: 1fr auto; gap: 36px; align-items: center; }
+  .top p.say { font-size: 1.25rem; line-height: 1.4; }
+  .get { display: inline-block; margin: 6px 0 10px; padding: 12px 22px; border-radius: 12px; font-weight: 700; text-decoration: none;
+         color: #fff; background: var(--orange); border-bottom: 4px solid #953812; }
+  .get:hover { background: #c4552a; }
+  .get:active { transform: translateY(2px); border-bottom-width: 2px; margin-bottom: 12px; }
+  .get:focus-visible, a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .ds { background: #101216; border-radius: 12px; padding: 10px; line-height: 0; }
+  .ds img { width: 400px; display: block; }
+
+  .install { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: start; }
+  .install img { width: 205px; background: #fff; border: 2px solid var(--line); border-radius: 8px; display: block; }
+  ol { margin: 0 0 12px; padding-left: 22px; }
+  li { margin-bottom: 6px; }
+  code { font: .92em ui-monospace, Consolas, monospace; background: #e3e8ed; padding: 1px 5px; border-radius: 4px; }
+
+  .shots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 18px; }
+  figure { margin: 0; }
+  .shots img { display: block; width: 100%; background: #101216; border-radius: 8px; }
+  figcaption { font-size: .92rem; color: var(--soft); margin-top: 6px; }
+  figcaption b { color: var(--ink); display: block; }
+
+  .ep { display: grid; grid-template-columns: 200px 1fr; gap: 6px 24px; align-items: center; margin-top: 18px; }
+  .ep img.bg { width: 200px; border-radius: 8px; display: block; }
+  .ep .foes img { display: block; max-height: 104px; width: auto; }
+  .ep b { display: block; }
+
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; margin-top: 16px; max-width: 680px; }
+  .pair img { display: block; width: 100%; border-radius: 8px; }
+
+  table { border-collapse: collapse; margin: 4px 0 12px; }
+  th, td { text-align: left; padding: 7px 18px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 700; white-space: nowrap; }
+
+  footer { color: #fff; font-size: .92rem; padding: 18px 4px 0; text-shadow: 0 1px 0 #0a2a6a; }
+  footer a { color: #fff; }
+
+  @media (max-width: 760px) {
+    header { grid-template-columns: 1fr; } .pet { display: none; }
+    main { padding: 4px 18px 20px; }
+    .top, .install { grid-template-columns: 1fr; }
+    .ds { justify-self: start; }
+    .shots { grid-template-columns: repeat(2, 1fr); }
+    .ep { grid-template-columns: 110px 1fr; } .ep img.bg { width: 110px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><img class="px" src="img/logo.png" width="598" height="224" alt="PetWings"></h1>
+    <img class="pet px" src="img/pet.png" width="347" height="219" alt="">
+  </header>
+
+  <main>
+    <section class="top">
+      <div>
+        <p class="say">Saito Games' freeware shooter from 1999, running on the Nintendo 3DS. You fly the green pet along the bottom of the top screen and shoot the bugs coming down in formation.</p>
+        <p>Hearts, potions and shot power moved to the touch screen, so nothing covers the play field.</p>
+        <a class="get" href="https://github.com/MBaliver/Petwings-3DS/releases/latest/download/PetWings-3DS.cia">Download PetWings-3DS.cia</a>
+        <p class="soft">Version 1.1, 12 MB, game data included. Needs a 3DS with custom firmware. <a href="https://github.com/MBaliver/Petwings-3DS">Source on GitHub</a>.</p>
+      </div>
+      <div class="ds"><img src="img/shot-game.png" width="400" height="480" alt="Episode 1 on the top screen; five hearts, the potion count and the shot power bar on the touch screen"></div>
+    </section>
+
+    <section>
+      <h2>Install</h2>
+      <div class="install">
+        <img class="px" src="img/qr-cia.png" width="205" height="205" alt="QR code with the download address of PetWings-3DS.cia">
+        <div>
+          <h3>By QR code, with FBI</h3>
+          <p>The code is for FBI, not for the 3DS camera app.</p>
+          <ol>
+            <li>Connect the 3DS to the internet and open FBI.</li>
+            <li>Choose <em>Remote Install</em>, then <em>Scan QR Code</em>, and point the camera at the code.</li>
+            <li>Confirm. FBI downloads and installs the game; PetWings appears on the HOME Menu.</li>
+          </ol>
+          <h3>From the SD card</h3>
+          <p>Copy <code>PetWings-3DS.cia</code> to the card and install it with FBI. There is also a <code>.3dsx</code> for the Homebrew Launcher on the <a href="https://github.com/MBaliver/Petwings-3DS/releases/latest">release page</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>On the touch screen</h2>
+      <div class="shots">
+        <figure><img src="img/shot-title.png" width="400" height="480" alt="Title menu with three episode cards, Ranking and Options"><figcaption><b>Three episodes</b>Each card shows a bug you only meet there.</figcaption></figure>
+        <figure><img src="img/shot-pause.png" width="400" height="480" alt="Pause menu with Resume and Quit to title"><figcaption><b>Pause</b>Quit to title asks for a second tap before it throws the run away.</figcaption></figure>
+        <figure><img src="img/shot-options.png" width="400" height="480" alt="Options with Layout, Widescreen, Music and Sound"><figcaption><b>Options</b>Drag the volume bars; pick the original PC framing if you prefer it.</figcaption></figure>
+        <figure><img src="img/shot-record.png" width="400" height="480" alt="New record screen with the name being typed"><figcaption><b>Ranking</b>Type your name with the system keyboard or pick letters with the +Control Pad.</figcaption></figure>
+      </div>
+    </section>
+
+    <section>
+      <h2>Who you will be shooting</h2>
+      <p class="soft">Sprites straight from the game, at twice their size.</p>
+      <div class="ep">
+        <img class="bg" src="img/bg-ep1.png" width="400" height="300" alt="Episode 1 background: a canyon">
+        <div class="foes"><b>Episode 1</b><img class="px" src="img/foes-ep1.png" width="406" height="130" alt="Four enemies of episode 1"></div>
+        <img class="bg" src="img/bg-ep2.png" width="400" height="300" alt="Episode 2 background: snowy mountains">
+        <div class="foes"><b>Episode 2</b><img class="px" src="img/foes-ep2.png" width="456" height="158" alt="Four enemies of episode 2"></div>
+        <img class="bg" src="img/bg-ep3.png" width="400" height="300" alt="Episode 3 background: desert rocks">
+        <div class="foes"><b>Episode 3</b><img class="px" src="img/foes-ep3.png" width="496" height="128" alt="Four enemies of episode 3"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>What 1.1 changed</h2>
+      <p>The menus were redrawn. Left is 1.0, right is 1.1.</p>
+      <div class="pair">
+        <img src="img/v10-title.png" width="320" height="240" alt="Version 1.0 title menu: blue tiles with large numbers">
+        <img src="img/v11-title.png" width="320" height="240" alt="Version 1.1 title menu: white cards with a picture of each episode">
+        <img src="img/v10-game.png" width="320" height="240" alt="Version 1.0 status screen with small pixel hearts">
+        <img src="img/v11-game.png" width="320" height="240" alt="Version 1.1 status screen with large hearts and numbers">
+      </div>
+      <figure class="banner"><img src="img/banner.png" width="400" height="240" alt="The HOME Menu banner: the pet above the PetWings logo, as 3D slabs"><figcaption>The HOME Menu banner is now a 3D model cut from the game's own sprites.</figcaption></figure>
+    </section>
+
+    <section>
+      <h2>Controls</h2>
+      <table>
+        <tr><th>Circle Pad, +Control Pad</th><td>Move the pet; choose in menus</td></tr>
+        <tr><th>A</th><td>Shoot (in play every face and shoulder button shoots); confirm</td></tr>
+        <tr><th>B</th><td>Back, cancel, delete a letter</td></tr>
+        <tr><th>START</th><td>Pause; finish typing your name</td></tr>
+      </table>
+      <p class="soft">Every 50 potions raise your shot power, up to level 6. Scores and settings are kept in the game's own save data.</p>
+    </section>
+  </main>
+
+  <footer>
+    PetWings is © Saito Games, released as freeware. Port by MBaliver; not affiliated with Saito Games.
+    <a href="https://github.com/MBaliver/Petwings-3DS">github.com/MBaliver/Petwings-3DS</a>
+  </footer>
+</div>
+</body>
+</html>

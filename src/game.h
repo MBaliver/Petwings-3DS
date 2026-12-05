@@ -449,6 +449,7 @@ public:
     void InInput();
     int Done() const { return procType == DONE; }
     const std::string& GetText() const { return text; }
+    char Candidate() const;  // letter being picked with the gamepad (0 = none), for platform UIs
 private:
     void DrawScreen();
     Surface* lpSurface = nullptr;
