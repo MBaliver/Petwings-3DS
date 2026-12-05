@@ -1,0 +1,16 @@
+STOP 100
+
+DIRECTION 8
+SPEED 6
+MOVE 2
+
+LABEL 1
+
+REPEAT 32
+ROTATE_RIGHT 1
+MOVE 4
+REPEAT_END
+
+GOTO_LABEL 1
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~END_OF_FILE~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

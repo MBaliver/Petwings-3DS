@@ -1,0 +1,68 @@
+//-------- SHELL --------
+
+SET_FRAME 1
+
+SPEED 6
+
+DIRECTION 24
+MOVE 15
+
+LABEL 1
+
+
+// Right
+GOSUB 2
+SPEED 6
+DIRECTION 0
+MOVE 20
+
+// Down
+GOSUB 2
+SPEED 10
+DIRECTION 24
+MOVE 16
+
+// Left
+GOSUB 2
+SPEED 6
+DIRECTION 16
+MOVE 20
+
+// Left
+GOSUB 2
+SPEED 6
+DIRECTION 16
+MOVE 20
+
+// Down
+GOSUB 2
+SPEED 10
+DIRECTION 24
+MOVE 16
+
+// Right
+GOSUB 2
+SPEED 6
+DIRECTION 0
+MOVE 20
+
+GOTO_LABEL 1
+
+//---------- Kuchi paku
+LABEL 2
+
+SET_FRAME 0
+STOP 3
+SET_FRAME 1
+STOP 3
+SET_FRAME 0
+STOP 3
+SET_FRAME 1
+STOP 3
+SET_FRAME 0
+STOP 3
+SET_FRAME 1
+
+RETURN
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~END_OF_FILE~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -1,0 +1,50 @@
+//-------- BUTTERFLY --------
+
+LABEL 1
+
+SPEED 5
+
+// Move to my chara
+GOSUB 2
+
+// Stop
+REPEAT 8
+SET_FRAME 0
+STOP 2
+SET_FRAME 1
+STOP 2
+REPEAT_END
+
+SHOOT 9
+
+REPEAT 3
+SET_FRAME 0
+STOP 2
+SET_FRAME 1
+STOP 2
+REPEAT_END
+
+// Move to my chara
+GOSUB 2
+
+REPEAT 8
+SET_FRAME 0
+STOP 2
+SET_FRAME 1
+STOP 2
+REPEAT_END
+
+GOTO_LABEL 1
+
+//-------- Move towards MyChara
+LABEL 2
+  DIRECTION_TO_MYCHARA 7
+  REPEAT 9
+    SET_FRAME 0
+    MOVE 2
+    SET_FRAME 1
+    MOVE 2
+  REPEAT_END
+RETURN
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~END_OF_FILE~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

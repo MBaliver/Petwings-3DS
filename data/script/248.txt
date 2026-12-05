@@ -1,0 +1,72 @@
+STOP 20
+PLAY_SOUND 10
+STOP 20
+PLAY_SOUND 10
+STOP 20
+PLAY_SOUND 10
+STOP 20
+STOP 20
+
+// Going down
+DIRECTION 24
+SPEED 2
+MOVE 115
+
+// Wait for Balls
+STOP 64
+
+LABEL 1
+
+// 384 steps
+GOSUB 2
+
+// 384 steps
+GOSUB 2
+
+STOP 200
+
+// 384 steps
+GOSUB 3
+
+// 384 steps
+GOSUB 3
+
+STOP 200
+
+GOTO_LABEL 1
+
+//---------- Rotation Left
+LABEL 2
+
+DIRECTION 16
+SPEED 2
+MOVE 6
+
+REPEAT 31
+ROTATE_LEFT 1
+MOVE 12
+REPEAT_END
+
+ROTATE_LEFT 1
+MOVE 6
+
+RETURN
+
+//---------- Rotation Right
+LABEL 3
+
+DIRECTION 0
+SPEED 2
+MOVE 6
+
+REPEAT 31
+ROTATE_RIGHT 1
+MOVE 12
+REPEAT_END
+
+ROTATE_RIGHT 1
+MOVE 6
+
+RETURN
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~END_OF_FILE~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

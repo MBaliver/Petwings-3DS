@@ -1,0 +1,54 @@
+STOP 100
+
+SET_BULLET_OFFSET 2,44
+
+// Going down
+STOP 115
+
+// Wait for Balls
+STOP 64
+
+LABEL 1
+
+// 20 steps
+SET_FRAME 0
+STOP 10
+SET_FRAME 1
+STOP 10
+
+// Fire
+// 272 steps
+SET_FRAME 2
+REPEAT 17
+SHOOT 114
+STOP 16
+REPEAT_END
+
+// 44 steps
+SET_FRAME 1
+STOP 3
+SET_FRAME 0
+STOP 41
+
+// Photon
+// 96 steps
+SET_FRAME 1
+REPEAT 24
+STOP 4
+REPEAT_END
+
+// Lazer
+SET_FRAME 2
+STOP 270
+
+// 66 steps
+SET_FRAME 1
+STOP 3
+SET_FRAME 0
+STOP 63
+
+STOP 200
+
+GOTO_LABEL 1
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~END_OF_FILE~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

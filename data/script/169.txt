@@ -1,0 +1,97 @@
+//-------- BAT (LARGE) --------
+
+SPEED 6
+
+LABEL 1
+
+GOSUB 4
+GOSUB 5
+SHOOT 4
+GOSUB 4
+
+GOSUB 2
+GOSUB 3
+SHOOT 4
+GOSUB 2
+
+GOTO_LABEL 1
+
+
+// Clock-wise First half
+LABEL 2
+   DIRECTION 0
+   INCR_FRAME
+   MOVE 2
+
+   REPEAT 15
+   ROTATE_RIGHT 1
+   INCR_FRAME
+   MOVE 2
+   INCR_FRAME 
+   MOVE 2
+   REPEAT_END
+
+   ROTATE_RIGHT 1
+   INCR_FRAME
+   MOVE 2
+RETURN
+
+// Clock-wise Second half
+LABEL 3
+   DIRECTION 16
+   INCR_FRAME
+   MOVE 2
+
+   REPEAT 15
+   ROTATE_RIGHT 1
+   INCR_FRAME
+   MOVE 2
+   INCR_FRAME
+   MOVE 2
+   REPEAT_END
+
+   ROTATE_RIGHT 1
+   INCR_FRAME
+   MOVE 2
+RETURN
+
+// AntiClock-wise First half
+LABEL 4
+   DIRECTION 16
+   INCR_FRAME
+   MOVE 2
+
+   REPEAT 15
+   ROTATE_LEFT 1
+   INCR_FRAME
+   MOVE 2
+   INCR_FRAME
+   MOVE 2
+   REPEAT_END
+
+   ROTATE_LEFT 1
+   INCR_FRAME
+   MOVE 2
+RETURN
+
+// AntiClock-wise Second half
+LABEL 5
+   DIRECTION 0
+   INCR_FRAME
+   INCR_FRAME
+   MOVE 2
+
+   REPEAT 15
+   ROTATE_LEFT 1
+   INCR_FRAME
+   MOVE 2
+   INCR_FRAME
+   MOVE 2
+   REPEAT_END
+
+   ROTATE_LEFT 1
+   INCR_FRAME
+   MOVE 2
+RETURN
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~END_OF_FILE~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

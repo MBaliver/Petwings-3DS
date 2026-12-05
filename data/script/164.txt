@@ -1,0 +1,23 @@
+// GetReady
+
+
+DIRECTION 0
+SPEED 30
+
+MOVE 2
+
+PLAY_SOUND 6
+
+MOVE 16
+
+PLAY_SOUND 4
+
+STOP 25
+
+PLAY_SOUND 6
+
+LABEL 1 
+MOVE 100
+GOTO_LABEL 1
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~END_OF_FILE~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

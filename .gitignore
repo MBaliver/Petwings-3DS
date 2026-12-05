@@ -1,0 +1,11 @@
+build/
+__pycache__/
+*.pyc
+*.elf
+*.smdh
+*.map
+3ds/PetWings-3DS.3dsx
+3ds/PetWings-3DS.cia
+3ds/meta/banner.bnr
+3ds/meta/banner.cgfx
+3ds/meta/icon.icn

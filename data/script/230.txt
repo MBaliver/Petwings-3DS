@@ -1,0 +1,57 @@
+STOP 100
+
+SET_BULLET_OFFSET -14,-96
+
+STOP 235
+
+LABEL 1
+
+STOP 100
+
+GOSUB 2
+
+STOP 100
+
+GOSUB 3
+
+STOP 100
+
+GOSUB 2
+
+STOP 100
+
+GOSUB 3
+
+GOTO_LABEL 1
+
+//-----------------------------------------------------
+
+//----- Wait while Going down
+LABEL 2
+
+STOP 22
+STOP 40
+STOP 66
+
+RETURN
+
+//----- Wait while Going down + Photon
+LABEL 3
+
+STOP 22
+
+STOP 10
+REPEAT 35
+SHIFT_Y -7
+SHOOT 12
+STOP 2
+SHIFT_Y 7
+STOP 2
+REPEAT_END
+STOP 10
+
+STOP 66
+
+RETURN
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~END_OF_FILE~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -1,0 +1,19 @@
+STOP 100
+
+SET_FRAME 0
+
+STOP 13
+INCR_FRAME 
+STOP 14
+STOP 40
+INCR_FRAME 
+
+
+LABEL 1
+STOP 6
+INCR_FRAME
+STOP 6
+INCR_FRAME
+GOTO_LABEL 1
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~END_OF_FILE~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

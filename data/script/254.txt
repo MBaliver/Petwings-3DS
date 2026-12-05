@@ -1,0 +1,47 @@
+STOP 100
+
+SET_FRAME 0
+
+// Going down
+STOP 67
+
+// While going up...
+STOP 15
+
+LABEL 1
+
+// Small photon
+REPEAT 12
+STOP 4
+REPEAT_END
+
+// Big photon
+REPEAT 12
+STOP 4
+REPEAT_END
+
+// Lazer (400 steps)
+GOSUB 2
+GOSUB 2
+GOSUB 2
+GOSUB 2
+
+SET_FRAME 0
+STOP 80
+
+GOTO_LABEL 1
+
+//---------- Lazer (100 steps)
+LABEL 2 
+
+PLAY_SOUND 16
+REPEAT 25
+SET_FRAME 1
+STOP 2
+SET_FRAME 2
+STOP 2
+REPEAT_END
+
+RETURN
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~END_OF_FILE~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

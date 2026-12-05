@@ -1,0 +1,52 @@
+STOP 100
+
+SET_FRAME 0
+
+// Going down
+STOP 67
+
+// While going up...
+STOP 15
+
+LABEL 1
+
+// Small photon
+PLAY_SOUND 15
+REPEAT 12
+SET_FRAME 0
+STOP 1
+SET_FRAME 1
+STOP 1
+SET_FRAME 2
+STOP 1
+SET_FRAME 1
+STOP 1
+REPEAT_END
+
+// Big photon
+PLAY_SOUND 15
+REPEAT 12
+SET_FRAME 0
+STOP 1
+SET_FRAME 3
+STOP 1
+SET_FRAME 4
+STOP 1
+SET_FRAME 3
+STOP 1
+REPEAT_END
+
+// Lazer
+REPEAT 100
+SET_FRAME 5
+STOP 2
+SET_FRAME 6
+STOP 2
+REPEAT_END
+
+SET_FRAME 0
+STOP 80
+
+GOTO_LABEL 1
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~END_OF_FILE~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

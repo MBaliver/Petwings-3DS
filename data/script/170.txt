@@ -1,0 +1,45 @@
+//-------- WORM --------
+
+SPEED 6
+SET_FRAME 0
+
+LABEL 1
+
+DIRECTION 30
+MOVE 24
+
+GOSUB 2
+
+DIRECTION 18
+MOVE 24
+
+DIRECTION 18
+MOVE 24
+
+GOSUB 2
+
+DIRECTION 30
+MOVE 24
+
+GOTO_LABEL 1
+
+//---------- Fire Bullet
+LABEL 2
+  REPEAT 6
+    INCR_FRAME
+    STOP 2
+    INCR_FRAME
+    STOP 2
+  REPEAT_END
+
+  SHOOT 3
+
+  REPEAT 2
+    INCR_FRAME
+    STOP 2
+    INCR_FRAME
+    STOP 2
+  REPEAT_END
+RETURN
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~END_OF_FILE~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
