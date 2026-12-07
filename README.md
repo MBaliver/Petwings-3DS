@@ -74,3 +74,8 @@ Where things are:
 PetWings is © Saito Games and was released as freeware; its graphics, sounds, music and level
 data are included here as they came with the game. This port is by MBaliver and is not
 affiliated with Saito Games. `third_party/stb_vorbis.c` is by Sean Barrett (public domain / MIT).
+
+## License
+
+The port's code and tools are under the [MIT License](LICENSE). The game data in `data/` is
+© Saito Games freeware and is not covered by that license.
