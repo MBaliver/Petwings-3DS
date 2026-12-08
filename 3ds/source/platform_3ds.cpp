@@ -181,15 +181,36 @@ static void SaveDataInit() {
     if (moved) archiveCommitSaveData("save");
 }
 
+// The save archive is transactional (nothing lands before archiveCommitSaveData). The SD card is not,
+// so there the new file is written beside the old one and swapped in: a power cut mid-write never
+// leaves a half-written ranking. The SD driver cannot rename onto an existing file, hence the .bak.
+static bool WriteFileSd(const std::string& path, const std::string& value) {
+    std::string tmp = path + ".tmp", bak = path + ".bak";
+    if (!WriteFile(tmp, value)) return false;
+    remove(bak.c_str());
+    bool had = rename(path.c_str(), bak.c_str()) == 0;
+    if (rename(tmp.c_str(), path.c_str()) != 0) {
+        if (had) rename(bak.c_str(), path.c_str());
+        return false;
+    }
+    if (had) remove(bak.c_str());
+    return true;
+}
+
 std::string StorageLoad(const char* key) {
     std::vector<uint8_t> d;
-    if (!LoadFile(StoragePath(key, g_saveOk), d)) return "";
+    std::string path = StoragePath(key, g_saveOk);
+    if (!LoadFile(path, d) && (g_saveOk || !LoadFile(path + ".bak", d))) return "";
     return std::string(d.begin(), d.end());
 }
 
 void StorageSave(const char* key, const std::string& value) {
-    if (!g_saveOk) EnsureSaveDir();
-    if (WriteFile(StoragePath(key, g_saveOk), value) && g_saveOk) archiveCommitSaveData("save");
+    if (!g_saveOk) {
+        EnsureSaveDir();
+        WriteFileSd(StoragePath(key, false), value);
+    } else if (WriteFile(StoragePath(key, true), value)) {
+        archiveCommitSaveData("save");
+    }
 }
 
 // ======================================================================= video

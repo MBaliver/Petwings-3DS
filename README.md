@@ -21,7 +21,7 @@ You need a 3DS with custom firmware (Luma3DS).
   and scan the code on the [site](https://mbaliver.github.io/Petwings-3DS/).
 - **Homebrew Launcher:** copy `PetWings-3DS.3dsx` to `/3ds/` on the SD card.
 
-The game data is inside both files. Scores and settings are kept in the game's own save data.
+The game data is inside both files. Scores and settings are kept in the game's own save data (the .3dsx build keeps them in `sdmc:/3ds/petwings/`).
 
 ## Controls
 
