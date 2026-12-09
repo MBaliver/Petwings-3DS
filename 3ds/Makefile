@@ -20,10 +20,10 @@ APP_TITLE	:= PetWings
 APP_DESCRIPTION	:= PetWings for Nintendo 3DS
 APP_AUTHOR	:= Saito Games / Port
 # Version of the port (the game itself is PetWings 1.3)
-APP_VERSION	:= 1.1
+APP_VERSION	:= 1.1.1
 # CIA title version. The HOME Menu caches the icon and banner per title version: raise it whenever
 # they change. It only ever goes up (port 1.0 shipped as 1075), so an update installs over the old one.
-APP_TITLE_VERSION := 1088
+APP_TITLE_VERSION := 1091
 
 ICON		:= meta/icon.png
 # 3D HOME Menu banner: tools/banner3d (game bitmaps -> glTF -> CGFX with pycgfx). BANNER_PY needs

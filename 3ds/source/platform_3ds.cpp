@@ -31,6 +31,7 @@ namespace {
 
 constexpr int FRAME_W = 800;  // composed frame: 2x the top screen
 constexpr int TEX_W = 1024, TEX_H = 512;
+int g_texW = TEX_W, g_texH = TEX_H;
 constexpr int BOT_W = 320, BOT_H = 240;
 constexpr const char* SAVE_DIR = "sdmc:/3ds/petwings";
 
@@ -218,16 +219,19 @@ Surface* DDGetBackBuffer() { return &g_backBuffer; }
 int DDGetScreenWidth() { return g_backBuffer.w; }
 const uint8_t* GetPalette() { return g_palette; }
 
-void FillBufferRect(Surface* s, uint8_t c) { memset(s->px, c, (size_t)s->w * SCREEN_H); }
+void FillBufferRect(Surface* s, uint8_t c) { memset(s->px, c, (size_t)s->stride() * s->bufH()); }
 
 void FadeOut(Surface* s, int percent) {
+    int dw = s->stride(), dh = s->bufH();
     int p = std::max(0, std::min(100, percent));
-    if (p == 100) { memset(s->px, 0, (size_t)s->w * SCREEN_H); NoteFadeBand(SCREEN_H / 2); return; }
+    if (p == 100) { memset(s->px, 0, (size_t)dw * dh); NoteFadeBand(SCREEN_H / 2); return; }
     if (p < 1) return;
     int band = (int)((float)SCREEN_H * 0.5f * ((float)p / 100.0f));
     NoteFadeBand(band);
-    memset(s->px, 0, (size_t)band * s->w);
-    memset(s->px + (size_t)(SCREEN_H - band) * s->w, 0, (size_t)band * s->w);
+    int b = std::min(dh, s->halfRes ? (band >> 1) : band);
+    if (b <= 0) return;
+    memset(s->px, 0, (size_t)b * dw);
+    memset(s->px + (size_t)(dh - b) * dw, 0, (size_t)b * dw);
 }
 
 uint8_t PaletteMatch(uint32_t rgb) {
@@ -280,15 +284,20 @@ static inline uint8_t BackdropPixel(const Backdrop& b, int gx, int y) {
 }
 
 static void InitFrameTexture() {
+    const bool half = g_backBuffer.halfRes;
+    g_texW = half ? 512 : TEX_W;
+    g_texH = half ? 256 : TEX_H;
+    const int fw = half ? (FRAME_W >> 1) : FRAME_W;
+    const int fh = half ? (MAX_SCREEN_H >> 1) : MAX_SCREEN_H;
     // PICA200 textures are stored in 8x8 tiles with Morton (Z-order) pixels inside each tile
-    for (int x = 0; x < FRAME_W; x++)
+    for (int x = 0; x < fw; x++)
         g_xOff[x] = (uint32_t)((x >> 3) * 64 + ((x & 1) | (x & 2) << 1 | (x & 4) << 2));
-    for (int y = 0; y < MAX_SCREEN_H; y++)
-        g_yOff[y] = (uint32_t)((y >> 3) * (TEX_W / 8) * 64 + ((y & 1) << 1 | (y & 2) << 2 | (y & 4) << 3));
-    C3D_TexInit(&g_frameTex, TEX_W, TEX_H, GPU_RGB565);
+    for (int y = 0; y < fh; y++)
+        g_yOff[y] = (uint32_t)((y >> 3) * (g_texW / 8) * 64 + ((y & 1) << 1 | (y & 2) << 2 | (y & 4) << 3));
+    C3D_TexInit(&g_frameTex, g_texW, g_texH, GPU_RGB565);
     C3D_TexSetWrap(&g_frameTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     memset(g_frameTex.data, 0, g_frameTex.size);
-    g_frameSub = {FRAME_W, MAX_SCREEN_H, 0.0f, 1.0f, (float)FRAME_W / TEX_W, 1.0f - (float)MAX_SCREEN_H / TEX_H};
+    g_frameSub = {(u16)fw, (u16)fh, 0.0f, 1.0f, (float)fw / g_texW, 1.0f - (float)fh / g_texH};
     g_frameImg = {&g_frameTex, &g_frameSub};
 }
 
@@ -296,13 +305,36 @@ static void InitFrameTexture() {
 // dropping them (the filter option is hidden on this platform).
 static void ApplyFilter() { C3D_TexSetFilter(&g_frameTex, GPU_LINEAR, GPU_LINEAR); }
 
-// 8-bit back buffer -> 800x480 RGB565 texture (borders mode: plus the darkened sides)
+// 8-bit back buffer -> 800x480 (or 400x240 half-res on Old 3DS) RGB565 texture
 static void UploadFrame() {
     uint16_t* tex = (uint16_t*)g_frameTex.data;
-    const int gw = std::min(g_backBuffer.w, FRAME_W);
-    const int ox = (FRAME_W - gw) / 2;
     const Backdrop& bd = GetBackdrop();
     const int band = GetFadeBand();
+    if (g_backBuffer.halfRes) {
+        const int fw = FRAME_W >> 1;
+        const int gw = std::min(g_backBuffer.stride(), fw);
+        const int gh = g_backBuffer.bufH();
+        const int ox = (fw - gw) / 2;
+        const int hband = band >> 1;
+        for (int y = 0; y < gh; y++) {
+            uint16_t* row = tex + g_yOff[y];
+            const uint8_t* src = &g_backBuffer.px[(size_t)y * g_backBuffer.stride()];
+            const uint32_t* xo = g_xOff + ox;
+            for (int x = 0; x < gw; x++) row[xo[x]] = g_pal565[src[x]];
+            if (ox > 0 && SCREEN_H == MAX_SCREEN_H && !g_compactGame) {
+                bool curtain = y < hband || y >= gh - hband;
+                for (int x = 0; x < ox; x++) {
+                    row[g_xOff[x]] = curtain ? 0 : g_pal565Dark[BackdropPixel(bd, (x - ox) * 2, y * 2)];
+                    int rx = ox + gw + x;
+                    row[g_xOff[rx]] = curtain ? 0 : g_pal565Dark[BackdropPixel(bd, (rx - ox) * 2, y * 2)];
+                }
+            }
+        }
+        C3D_TexFlush(&g_frameTex);
+        return;
+    }
+    const int gw = std::min(g_backBuffer.w, FRAME_W);
+    const int ox = (FRAME_W - gw) / 2;
     for (int y = 0; y < SCREEN_H; y++) {
         uint16_t* row = tex + g_yOff[y];
         const uint8_t* src = &g_backBuffer.px[(size_t)y * g_backBuffer.w];
@@ -331,6 +363,12 @@ static bool g_isNew3DS = false;
 // SetTopMode keeps the code path for a future fix.
 bool PlatformHasHiResOption() { return false; }
 static bool g_testMode = false;  // see KonamiCode
+
+struct PerfStats {
+    double gpMs = 0, upMs = 0, rnMs = 0, fps = 60.0;
+    int steps = 0;
+};
+static PerfStats g_perf;
 bool PlatformDevMenu() { return g_testMode; }
 bool PlatformIsWeb() { return false; }
 std::vector<std::string> ListLanguages() { return {"en"}; }
@@ -870,6 +908,7 @@ static void AudioInit() {
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
     prio = std::max(0x18, (int)prio - 1);
     for (int core : {2, 1, -2}) {
+        if (core == 2 && !g_isNew3DS) continue;  // Old 3DS has no core 2 (Azahar aborts on it)
         if (core == 1) APT_SetAppCpuTimeLimit(30);
         g_audioThread = threadCreate(AudioThread, nullptr, 32 * 1024, prio, core, false);
         if (g_audioThread) break;
@@ -1356,6 +1395,13 @@ static void DrawBottomScreen() {
     else if (NameEntryActive()) ui::NameScreen();
     else if (a->gameState == IN_GAME && game && game->myChara) ui::GameScreen(game);
     else ui::MenuScreen();
+    if (g_testMode) {
+        C2D_DrawRectSolid(0, 225, 0.8f, 196, 15, Rgba(0, 0, 0, 180));
+        char buf[64];
+        snprintf(buf, sizeof buf, "FPS:%.0f GP:%.1f UP:%.1f %s",
+                 g_perf.fps, g_perf.gpMs, g_perf.upMs, g_backBuffer.halfRes ? "half" : "full");
+        ui::Text(buf, 4, 226, 0.40f, ui::WHITE);
+    }
 }
 
 // Camera: the part of the 800x480 frame texture shown on the top screen (always 5:3).
@@ -1476,10 +1522,11 @@ static void DrawTopScreen() {
     UpdateCamera();
     WatchGame();
     const Cam v = ApplyCamFx(g_cam);
-    g_frameSub.left = v.x / TEX_W;
-    g_frameSub.right = (v.x + v.w) / TEX_W;
-    g_frameSub.top = 1.0f - v.y / TEX_H;
-    g_frameSub.bottom = 1.0f - (v.y + v.h) / TEX_H;
+    const float sc = g_backBuffer.halfRes ? 0.5f : 1.0f;
+    g_frameSub.left = (v.x * sc) / g_texW;
+    g_frameSub.right = ((v.x + v.w) * sc) / g_texW;
+    g_frameSub.top = 1.0f - (v.y * sc) / g_texH;
+    g_frameSub.bottom = 1.0f - ((v.y + v.h) * sc) / g_texH;
     C2D_DrawParams dp = {{0, 0, g_topW, 240}, {0, 0}, 0.5f, 0.0f};
     C2D_DrawImage(g_frameImg, &dp, nullptr);
 
@@ -1505,16 +1552,27 @@ static void DrawTopScreen() {
 }
 
 static void RenderFrame() {
+    const double ticksPerMs = SYSCLOCK_ARM11 / 1000.0;
+    u64 t0 = svcGetSystemTick();
+    double upMs = -1.0;
     g_ticks++;
     C2D_TextBufClear(g_textBuf);
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);  // the GPU is done with the last frame: safe to update the texture
     if (g_frameDirty) {
+        u64 u0 = svcGetSystemTick();
         UploadFrame();
+        upMs = (double)(svcGetSystemTick() - u0) / ticksPerMs;
         g_frameDirty = false;
     }
     DrawTopScreen();
     DrawBottomScreen();
     C3D_FrameEnd(0);
+    double totalMs = (double)(svcGetSystemTick() - t0) / ticksPerMs;
+    if (upMs >= 0.0) {
+        g_perf.upMs = g_perf.upMs == 0.0 ? upMs : g_perf.upMs * 0.9 + upMs * 0.1;
+        totalMs -= upMs;
+    }
+    g_perf.rnMs = g_perf.rnMs == 0.0 ? totalMs : g_perf.rnMs * 0.9 + totalMs * 0.1;
 }
 
 // Top screen render target: 400x240, or 800x240 in the New 3DS high-resolution ("wide") mode,
@@ -1564,6 +1622,7 @@ int main(int, char**) {
     bool isNew = false;
     APT_CheckNew3DS(&isNew);
     g_isNew3DS = isNew;
+    g_backBuffer.halfRes = !g_isNew3DS;
     BootLog("isNew3DS", isNew);
     C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
     C2D_Init(C2D_DEFAULT_MAX_OBJECTS * 2);
@@ -1623,6 +1682,10 @@ int main(int, char**) {
             u64 now = svcGetSystemTick();
             double dt = (double)(now - last) / ticksPerMs;
             last = now;
+            if (dt > 0.1 && dt < 1000.0) {
+                double instFps = 1000.0 / dt;
+                g_perf.fps = g_perf.fps * 0.9 + instFps * 0.1;
+            }
             APPDATA* app = GetAppData();
             if (g_countdown > 0) {
                 accum = 0;
@@ -1632,15 +1695,20 @@ int main(int, char**) {
                 int steps = 0;
                 while (accum >= (double)app->delay && steps < 5 && g_running) {
                     accum -= (double)app->delay;
+                    u64 gp0 = svcGetSystemTick();
                     GameProcess();
+                    double gpMs = (double)(svcGetSystemTick() - gp0) / ticksPerMs;
+                    g_perf.gpMs = g_perf.gpMs == 0.0 ? gpMs : g_perf.gpMs * 0.9 + gpMs * 0.1;
                     if (g_testMode && GetCurrentGame() && GetCurrentGame()->myChara)
                         GetCurrentGame()->myChara->life = std::max(GetCurrentGame()->myChara->life, 5);
                     g_frameDirty = true;
                     steps++;
                 }
+                g_perf.steps = steps;
                 if (steps == 5) accum = 0;
             } else {
                 accum = 0;
+                g_perf.steps = 0;
             }
             RenderFrame();
             if (g_ticks == 2) BootLog("first frames drawn");

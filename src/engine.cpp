@@ -1,4 +1,5 @@
 // standard.cpp, JDib.cpp, JSprite.cpp, JScript.cpp, map.cpp, JAscii.cpp
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -127,6 +128,24 @@ void DrawWideImage(Image* img, Surface* s, int y0) {
     Backdrop& b = GetBackdrop();
     b.type = Backdrop::IMAGE; b.img = img; b.y = y0;
     int ox = (s->w - img->w) / 2;
+    if (s->halfRes) {
+        int dw = s->stride(), dh = (SCREEN_H + 1) >> 1;
+        for (int hy = 0; hy < dh; hy++) {
+            int y = (hy << 1) - y0;
+            if (y < 0 || y >= img->h) continue;
+            const uint8_t* src = &img->px[(size_t)y * img->w];
+            uint8_t* dst = &s->px[(size_t)hy * dw];
+            for (int hx = 0; hx < dw; hx++) {
+                int sx = (hx << 1) - ox;
+                if (sx < 0) sx = -sx - 1;
+                if (sx >= img->w) sx = 2 * img->w - sx - 1;
+                if (sx < 0) sx = 0;
+                if (sx >= img->w) sx = img->w - 1;
+                dst[hx] = src[sx];
+            }
+        }
+        return;
+    }
     for (int y = 0; y < img->h; y++) {
         int ty = y0 + y;
         if (ty < 0 || ty >= SCREEN_H) continue;
@@ -220,6 +239,29 @@ void JSprite256::Move() {
 
 void JSprite256::DrawAtPos(int dx, int dy, Surface* s) {
     int srcTop = frameIndex * height;
+    if (s->halfRes) {
+        int dw = s->stride(), dh = (SCREEN_H + 1) >> 1;
+        int hy0 = std::max(0, (dy + 1) >> 1);
+        int hy1 = std::min(dh, (dy + height + 1) >> 1);
+        int hx0 = std::max(0, (dx + 1) >> 1);
+        int hx1 = std::min(dw, (dx + width + 1) >> 1);
+        for (int hy = hy0; hy < hy1; hy++) {
+            int sy = srcTop + (hy << 1) - dy;
+            if (sy < 0 || sy >= img->h) continue;
+            const uint8_t* src = &img->px[(size_t)sy * img->w];
+            uint8_t* dst = &s->px[(size_t)hy * dw];
+            int sx = (hx0 << 1) - dx;
+            if (transOn) {
+                for (int hx = hx0; hx < hx1; hx++, sx += 2) {
+                    uint8_t c = src[sx];
+                    if (c != transColor) dst[hx] = c;
+                }
+            } else {
+                for (int hx = hx0; hx < hx1; hx++, sx += 2) dst[hx] = src[sx];
+            }
+        }
+        return;
+    }
     for (int y = 0; y < height; y++) {
         int ty = dy + y, sy = srcTop + y;
         if (ty < 0 || ty >= SCREEN_H || sy < 0 || sy >= img->h) continue;

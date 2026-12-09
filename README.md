@@ -1,5 +1,7 @@
 # PetWings 3DS
 
+<img src="docs/img/gameplay.gif" width="400" alt="PetWings 3DS gameplay: episodes 1, 2 and 3">
+
 A Nintendo 3DS port of **PetWings 1.3**, the freeware arcade shooter by Saito Games (1999).
 The game plays on the top screen; the touch screen shows your hearts, potions and shot power,
 and holds every menu.
@@ -38,12 +40,16 @@ framing with its own HUD), **Widescreen** (Expanded or Borders), music and sound
 
 ## Versions
 
+- **1.1.1:** Old 3DS / 2DS optimization and audio core fix (half-resolution `400×240` software
+  rendering path for Old 3DS hits 60 fps even on boss stages, while New 3DS keeps full `800×480` +
+  bilinear); redesigned non-rotating stereoscopic 3D HOME Menu banner with the mascot smoothly
+  hovering above the cloud and logo.
 - **1.1:** touch-screen menus redrawn: white cards with orange accents, one selector, buttons
   that sink when pressed, volume bars, a two-step "Quit to title", the name you are typing shown
   on the record screen, high-resolution hearts and potion. 3D banner on the HOME Menu.
 - **1.0:** first release: 3DS layout and camera, status on the touch screen. Tag `v1.0`.
 
-Both CIAs are in [`dist/`](dist) and on the releases page.
+All CIAs are in [`dist/`](dist) and on the releases page.
 
 ## Build
 

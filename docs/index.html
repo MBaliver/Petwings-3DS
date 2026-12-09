@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PetWings for Nintendo 3DS</title>
-<meta name="description" content="Saito Games' 1999 freeware shooter on the Nintendo 3DS: the game on the top screen, hearts, potions and menus on the touch screen. Free CIA, version 1.1.">
+<meta name="description" content="Saito Games' 1999 freeware shooter, ported to the Nintendo 3DS. A winged pet, rows of bugs, potions that are both your score and your firepower. Free CIA and 3DSX, source on GitHub.">
 <link rel="icon" type="image/png" href="img/icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Petwings-3DS">
 <meta property="og:url" content="https://mbaliver.github.io/Petwings-3DS/">
 <meta property="og:title" content="PetWings for Nintendo 3DS">
-<meta property="og:description" content="Saito Games' 1999 freeware shooter on the 3DS: the game on the top screen, hearts, potions and menus on the touch screen. Free CIA, version 1.1.">
+<meta property="og:description" content="A 1999 freeware shooter about a winged pet and a lot of bugs, ported to the 3DS. 53 stages, potions for power. Free CIA.">
 <meta property="og:image" content="https://mbaliver.github.io/Petwings-3DS/og.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
@@ -18,168 +18,238 @@
 <meta property="og:image:alt" content="The PetWings logo and the green winged pet beside the game running on the two screens of a 3DS">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="PetWings for Nintendo 3DS">
-<meta name="twitter:description" content="Saito Games' 1999 freeware shooter on the 3DS. Free CIA, version 1.1.">
+<meta name="twitter:description" content="A 1999 freeware shooter about a winged pet and a lot of bugs, ported to the 3DS. Free CIA.">
 <meta name="twitter:image" content="https://mbaliver.github.io/Petwings-3DS/og.png">
 <style>
-  :root { --ink: #24344f; --soft: #62748e; --line: #b9c2cc; --edge: #8e979f; --orange: #d4663a; --deep: #b0501e; --paper: #f6f8fa; }
+  :root { --ink: #24344f; --soft: #5d6f89; --line: #c4ccd5; --edge: #8e979f; --orange: #d4663a; --deep: #b0501e; --paper: #f6f8fa; --night: #1d2a44; }
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   body {
     margin: 0; color: var(--ink);
-    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     background: #3f72d8 url(img/tile.png) 0 0 / 80px 80px; image-rendering: pixelated;
+    animation: drift 6s linear infinite;
   }
-  img { max-width: 100%; height: auto; }
+  @keyframes drift { to { background-position: 80px 80px; } }
+  @media (prefers-reduced-motion: reduce) { body { animation: none; } html { scroll-behavior: auto; } }
+  img, video { max-width: 100%; height: auto; }
   .px { image-rendering: pixelated; image-rendering: crisp-edges; }
   a { color: var(--deep); }
-  .wrap { max-width: 920px; margin: 0 auto; padding: 0 16px 48px; image-rendering: auto; }
+  a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 16px 48px; image-rendering: auto; }
 
-  header { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: end; padding: 28px 0 0; }
-  header h1 { margin: 0; line-height: 0; }
-  header h1 img { width: 598px; }
-  .pet { width: 260px; margin: 0 0 -34px; position: relative; z-index: 1; }
+  /* ---------- hero ---------- */
+  header { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; column-gap: 40px; padding: 30px 0 34px; }
+  header h1 { margin: 0; line-height: 0; grid-column: 1; align-self: end; }
+  .logo { width: 470px; margin-left: -10px; filter: drop-shadow(0 6px 0 rgba(10, 40, 110, .35)); }
+  .pitch { grid-column: 1; color: #fff; text-shadow: 0 1px 0 #0a2a6a, 0 0 10px rgba(10, 42, 106, .5); }
+  .tag { font-size: 1.7rem; line-height: 1.25; font-weight: 800; margin: 14px 0 10px; max-width: 22ch; text-shadow: 0 2px 0 #0a2a6a; }
+  .lede { font-size: 1.08rem; margin: 0 0 24px; max-width: 44ch; }
+  .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+  .btn { display: inline-block; padding: 14px 30px; border-radius: 14px; font-weight: 800; font-size: 1.1rem; text-decoration: none; text-shadow: none;
+         color: #fff; background: var(--orange); border-bottom: 5px solid #953812; box-shadow: 0 6px 0 rgba(10, 40, 110, .35); }
+  .btn:hover { background: #c4552a; }
+  .btn:active { transform: translateY(3px); border-bottom-width: 2px; box-shadow: 0 3px 0 rgba(10, 40, 110, .35); }
+  .pitch a:not(.btn) { color: #fff; font-weight: 700; }
+  .meta { margin: 18px 0 0; font-size: .95rem; font-weight: 600; }
+  .meta b { background: #fff; color: var(--deep); text-shadow: none; border-radius: 999px; padding: 2px 10px; margin-left: 2px; white-space: nowrap; }
 
-  main { background: var(--paper); border-radius: 14px; border-bottom: 4px solid var(--edge); padding: 8px 36px 28px; }
-  section { padding: 30px 0 34px; border-bottom: 3px dotted var(--line); }
-  section:last-child { border-bottom: 0; padding-bottom: 6px; }
-  h3 { font-size: 1.05rem; margin: 0 0 6px; }
-  .banner { margin-top: 18px; max-width: 400px; } .banner img { display: block; width: 100%; border-radius: 8px; }
-  h2 { font-size: 1.45rem; margin: 0 0 12px; line-height: 1.2; }
-  p { margin: 0 0 12px; max-width: 64ch; }
+  .ds { grid-column: 2; grid-row: 1 / 3; align-self: center; position: relative; background: #000; border-radius: 22px; padding: 14px; line-height: 0;
+        box-shadow: 0 10px 0 rgba(10, 40, 110, .35); }
+  .ds video { display: block; width: 420px; aspect-ratio: 5 / 6; }
+  .pet { position: absolute; width: 170px; left: -100px; bottom: -48px; transform: scaleX(-1) rotate(8deg); pointer-events: none; }
+
+  /* ---------- content ---------- */
+  main { background: var(--paper); border-radius: 18px; border-bottom: 5px solid var(--edge); overflow: hidden; }
+  section { padding: 40px 44px 42px; }
+  section + section { border-top: 3px dotted var(--line); }
+  h2 { font-size: 1.6rem; margin: 0 0 12px; line-height: 1.2; }
+  h3 { font-size: 1.05rem; margin: 0 0 4px; }
+  p { margin: 0 0 14px; max-width: 62ch; }
   .soft { color: var(--soft); }
+  .kicker { color: var(--orange); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; margin: 0 0 6px; }
 
-  .top { display: grid; grid-template-columns: 1fr auto; gap: 36px; align-items: center; }
-  .top p.say { font-size: 1.25rem; line-height: 1.4; }
-  .get { display: inline-block; margin: 6px 0 10px; padding: 12px 22px; border-radius: 12px; font-weight: 700; text-decoration: none;
-         color: #fff; background: var(--orange); border-bottom: 4px solid #953812; }
-  .get:hover { background: #c4552a; }
-  .get:active { transform: translateY(2px); border-bottom-width: 2px; margin-bottom: 12px; }
-  .get:focus-visible, a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-  .ds { background: #101216; border-radius: 12px; padding: 10px; line-height: 0; }
-  .ds img { width: 400px; display: block; }
+  .eps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin: 28px 0 30px; }
+  .ep .scr { position: relative; background: #000; border-radius: 14px; padding: 7px; line-height: 0; margin-bottom: 34px; }
+  .ep .scr > img { width: 100%; border-radius: 8px; aspect-ratio: 5 / 3; }
+  .ep .foes { position: absolute; left: 10px; bottom: -30px; height: 56px; width: auto; max-width: calc(100% - 20px); object-fit: contain; object-position: left bottom;
+              filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .3)); }
+  .ep p { font-size: .95rem; color: var(--soft); margin: 0; }
+  .ep h3 span { color: var(--orange); }
+  .aside { border-left: 4px solid var(--orange); padding: 2px 0 2px 16px; }
 
-  .install { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: start; }
-  .install img { width: 205px; background: #fff; border: 2px solid var(--line); border-radius: 8px; display: block; }
-  ol { margin: 0 0 12px; padding-left: 22px; }
-  li { margin-bottom: 6px; }
-  code { font: .92em ui-monospace, Consolas, monospace; background: #e3e8ed; padding: 1px 5px; border-radius: 4px; }
-
-  .shots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 18px; }
+  .shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin: 24px 0 8px; }
   figure { margin: 0; }
-  .shots img { display: block; width: 100%; background: #101216; border-radius: 8px; }
-  figcaption { font-size: .92rem; color: var(--soft); margin-top: 6px; }
+  .shots img { display: block; width: 100%; background: #000; border-radius: 12px; }
+  figcaption { font-size: .95rem; color: var(--soft); margin-top: 10px; }
   figcaption b { color: var(--ink); display: block; }
 
-  .ep { display: grid; grid-template-columns: 200px 1fr; gap: 6px 24px; align-items: center; margin-top: 18px; }
-  .ep img.bg { width: 200px; border-radius: 8px; display: block; }
-  .ep .foes img { display: block; max-height: 104px; width: auto; }
-  .ep b { display: block; }
+  /* install band */
+  .install { background: var(--night); color: #e8eef9; border-top: 0 !important; }
+  .install h2 { color: #fff; }
+  .install a { color: #ffb48f; }
+  .install .soft { color: #aebbd2; }
+  .inst { display: grid; grid-template-columns: auto 1fr; gap: 34px; align-items: start; margin-top: 18px; }
+  .qr { background: #fff; padding: 12px; border-radius: 14px; line-height: 0; }
+  .qr img { width: 220px; display: block; }
+  .qr-note { color: #ffb48f; font-weight: 700; font-size: .9rem; margin: 10px 0 0; text-align: center; }
+  ol { margin: 0 0 16px; padding-left: 22px; font-size: 1.05rem; }
+  li { margin-bottom: 6px; }
+  .phone { display: none; }
+  .files { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 18px; }
+  .files a { color: #fff; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .25); border-radius: 10px; padding: 7px 14px; text-decoration: none; font-weight: 700; font-size: .95rem; }
+  .files a:hover { background: rgba(255, 255, 255, .18); }
+  .notes { font-size: .93rem; margin: 0; padding: 0; list-style: none; }
+  .notes li { margin-bottom: 6px; }
+  code { font: .9em ui-monospace, Consolas, monospace; background: rgba(127, 140, 160, .22); padding: 1px 5px; border-radius: 4px; }
+  .keys { margin-top: 26px; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, .15); font-size: .95rem; }
+  kbd { display: inline-block; font: 700 .78rem system-ui, sans-serif; background: #fff; color: var(--night); border-radius: 999px; padding: 1px 9px; margin-right: 4px; }
+  .keys span { display: inline-block; margin: 0 18px 6px 0; }
 
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; margin-top: 16px; max-width: 680px; }
-  .pair img { display: block; width: 100%; border-radius: 8px; }
+  .made p { max-width: 68ch; }
 
-  table { border-collapse: collapse; margin: 4px 0 12px; }
-  th, td { text-align: left; padding: 7px 18px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { font-weight: 700; white-space: nowrap; }
-
-  footer { color: #fff; font-size: .92rem; padding: 18px 4px 0; text-shadow: 0 1px 0 #0a2a6a; }
+  footer { color: #fff; font-size: .9rem; padding: 20px 4px 0; text-shadow: 0 1px 0 #0a2a6a; max-width: 80ch; }
   footer a { color: #fff; }
 
-  @media (max-width: 760px) {
-    header { grid-template-columns: 1fr; } .pet { display: none; }
-    main { padding: 4px 18px 20px; }
-    .top, .install { grid-template-columns: 1fr; }
-    .ds { justify-self: start; }
-    .shots { grid-template-columns: repeat(2, 1fr); }
-    .ep { grid-template-columns: 110px 1fr; } .ep img.bg { width: 110px; }
+  @media (max-width: 860px) {
+    header { display: flex; flex-direction: column; align-items: center; padding: 20px 0 26px; }
+    header h1 { order: 0; }
+    .logo { width: min(300px, 78vw); margin: 0; }
+    .ds { order: 1; margin-top: 14px; padding: 10px; border-radius: 18px; }
+    .ds video { width: min(300px, 76vw); }
+    .pet { display: none; }
+    .pitch { order: 2; text-align: center; }
+    .tag { margin: 22px auto 8px; font-size: 1.45rem; }
+    .lede { margin: 0 auto 20px; }
+    .cta { justify-content: center; }
+    section { padding: 30px 20px 32px; }
+    .eps { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 14px; margin: 22px -20px 24px; padding: 0 20px 6px; }
+    .ep { flex: 0 0 80%; scroll-snap-align: center; }
+    .shots { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 14px; margin: 20px -20px 8px; padding: 0 20px 6px; }
+    .shots figure { flex: 0 0 70%; scroll-snap-align: center; }
+    .inst { grid-template-columns: 1fr; gap: 20px; }
+    .qr { justify-self: center; }
   }
+  @media (hover: none) and (pointer: coarse) { .phone { display: block; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1><img class="px" src="img/logo.png" width="598" height="224" alt="PetWings"></h1>
-    <img class="pet px" src="img/pet.png" width="347" height="219" alt="">
+    <h1><img class="logo px" src="img/logo.png" width="598" height="224" alt="PetWings"></h1>
+    <div class="ds">
+      <video src="img/trailer.mp4" poster="img/trailer-poster.png" width="400" height="480" class="px" autoplay muted loop playsinline preload="auto"
+             aria-label="Gameplay: the title menu, then episodes 1, 2 and 3, with hearts, potions and shot power on the touch screen"></video>
+      <img class="pet px" src="img/pet.png" width="347" height="219" alt="">
+    </div>
+    <div class="pitch">
+      <p class="tag">A tiny winged pet, a lot of bugs, and 53 stages from 1999.</p>
+      <p class="lede">PetWings is a freeware shooter Saito Games put out in 1999. This is the whole game on the 3DS: the action on the top screen, your hearts, potions and every menu on the touch screen.</p>
+      <div class="cta">
+        <a class="btn" href="#install">Install it</a>
+        <a href="https://github.com/MBaliver/Petwings-3DS/releases/latest/download/PetWings-3DS.cia">or download the .cia</a>
+      </div>
+      <p class="meta">Free · v1.1.1 · 12 MB · <b>Needs custom firmware</b></p>
+    </div>
   </header>
 
   <main>
-    <section class="top">
-      <div>
-        <p class="say">Saito Games' freeware shooter from 1999, running on the Nintendo 3DS. You fly the green pet along the bottom of the top screen and shoot the bugs coming down in formation.</p>
-        <p>Hearts, potions and shot power moved to the touch screen, so nothing covers the play field.</p>
-        <a class="get" href="https://github.com/MBaliver/Petwings-3DS/releases/latest/download/PetWings-3DS.cia">Download PetWings-3DS.cia</a>
-        <p class="soft">Version 1.1, 12 MB, game data included. Needs a 3DS with custom firmware. <a href="https://github.com/MBaliver/Petwings-3DS">Source on GitHub</a>.</p>
+    <section>
+      <p class="kicker">How it plays</p>
+      <h2>Shoot the formation. Grab what falls.</h2>
+      <p>Bugs come down in set formations: rows, diamonds, V's that break apart and come at you. Whatever you shoot drops potions, and potions are everything. They are your score, and every 50 widens your shot, from a single stream at level 1 to a full fan at level 6.</p>
+      <p>That makes dying expensive. Lose all five hearts and you can continue from the stage you fell on, for 50 potions. That's a power level gone, so every comeback starts weaker. The ranking just keeps the eight biggest potion hauls.</p>
+
+      <div class="eps">
+        <article class="ep">
+          <div class="scr">
+            <img src="img/play-ep1.png" width="400" height="240" alt="Episode 1 in play: bugs in formation over a canyon">
+            <img class="foes px" src="img/foes-ep1.png" width="406" height="130" alt="The four bugs of episode 1">
+          </div>
+          <h3><span>Episode 1</span> · Canyon</h3>
+          <p>16 stages, with a boss halfway and another at the end.</p>
+        </article>
+        <article class="ep">
+          <div class="scr">
+            <img src="img/play-ep2.png" width="400" height="240" alt="Episode 2 in play: bugs in formation over snowy peaks">
+            <img class="foes px" src="img/foes-ep2.png" width="456" height="158" alt="The four bugs of episode 2">
+          </div>
+          <h3><span>Episode 2</span> · Snowy peaks</h3>
+          <p>Start here and you begin with 50 potions, already at level 2.</p>
+        </article>
+        <article class="ep">
+          <div class="scr">
+            <img src="img/play-ep3.png" width="400" height="240" alt="Episode 3 in play: bugs in formation over desert rocks">
+            <img class="foes px" src="img/foes-ep3.png" width="496" height="128" alt="The four bugs of episode 3">
+          </div>
+          <h3><span>Episode 3</span> · Desert rocks</h3>
+          <p>Shell snails, bees in vests, and 100 potions to start with.</p>
+        </article>
       </div>
-      <div class="ds"><img src="img/shot-game.png" width="400" height="480" alt="Episode 1 on the top screen; five hearts, the potion count and the shot power bar on the touch screen"></div>
+
+      <p class="aside">Start from episode 1 and the run carries straight through 2 and 3. Clear all three and there's one more stretch the title menu doesn't show you.</p>
     </section>
 
     <section>
-      <h2>Install</h2>
-      <div class="install">
-        <img class="px" src="img/qr-cia.png" width="205" height="205" alt="QR code with the download address of PetWings-3DS.cia">
+      <p class="kicker">On the 3DS</p>
+      <h2>The play field stays clear</h2>
+      <p>Hearts, potions and shot level live on the touch screen, and every menu was redrawn to be tapped.</p>
+      <div class="shots">
+        <figure><img src="img/shot-game.png" width="400" height="480" alt="Episode 1 on the top screen; hearts, potions and shot level on the touch screen"><figcaption><b>Status below</b>Nothing on the top screen but you and the bugs.</figcaption></figure>
+        <figure><img src="img/shot-title.png" width="400" height="480" alt="Title menu with three episode cards, Ranking and Options"><figcaption><b>Menus you tap</b>Or use the buttons. Each episode card shows a bug you only meet there.</figcaption></figure>
+        <figure><img src="img/shot-options.png" width="400" height="480" alt="Options with Layout, Widescreen, Music and Sound"><figcaption><b>Two framings</b>A camera about 20% closer, made for the small screen, or the original PC view.</figcaption></figure>
+      </div>
+    </section>
+
+    <section id="install" class="install">
+      <p class="kicker">Install</p>
+      <h2>Scan it with FBI</h2>
+      <p class="soft">You need a 3DS with custom firmware (Luma3DS) and FBI.</p>
+      <div class="inst">
         <div>
-          <h3>By QR code, with FBI</h3>
-          <p>The code is for FBI, not for the 3DS camera app.</p>
+          <div class="qr"><img class="px" src="img/qr-cia.png" width="205" height="205" alt="QR code with the download address of PetWings-3DS.cia"></div>
+          <p class="qr-note">For FBI, not the camera app</p>
+        </div>
+        <div>
           <ol>
             <li>Connect the 3DS to the internet and open FBI.</li>
-            <li>Choose <em>Remote Install</em>, then <em>Scan QR Code</em>, and point the camera at the code.</li>
-            <li>Confirm. FBI downloads and installs the game; PetWings appears on the HOME Menu.</li>
+            <li>Choose <b>Remote Install</b>, then <b>Scan QR Code</b>.</li>
+            <li>Point it at the code and confirm. PetWings shows up on the HOME Menu.</li>
           </ol>
-          <h3>From the SD card</h3>
-          <p>Copy <code>PetWings-3DS.cia</code> to the card and install it with FBI. There is also a <code>.3dsx</code> for the Homebrew Launcher on the <a href="https://github.com/MBaliver/Petwings-3DS/releases/latest">release page</a>.</p>
+          <p class="phone soft">On a phone? Open this page on a computer and scan from there, or download the .cia and copy it to the SD card.</p>
+          <div class="files">
+            <a href="https://github.com/MBaliver/Petwings-3DS/releases/latest/download/PetWings-3DS.cia">PetWings-3DS.cia</a>
+            <a href="https://github.com/MBaliver/Petwings-3DS/releases/latest/download/PetWings-3DS.3dsx">PetWings-3DS.3dsx</a>
+            <a href="https://github.com/MBaliver/Petwings-3DS">Source</a>
+          </div>
+          <ul class="notes soft">
+            <li>Works on both New 3DS / New 2DS XL (full resolution, 60 fps) and Old 3DS / 2DS (half-resolution software renderer, hitting 60 fps even on boss stages in Azahar at Old 3DS clock speed). Real Old 3DS hardware reports are still welcome.</li>
+            <li>No Wi-Fi: copy the .cia to the SD card and install it with FBI. The .3dsx runs from the Homebrew Launcher.</li>
+            <li>Sound needs a DSP firmware dump (<code>dspfirm.cdc</code>). Without one, the game runs silent.</li>
+            <li>Scores and settings go to the game's save data; the .3dsx keeps them in <code>sdmc:/3ds/petwings/</code>.</li>
+          </ul>
         </div>
       </div>
+      <p class="keys">
+        <span><kbd>Circle Pad</kbd> move</span>
+        <span><kbd>A</kbd> shoot (in play, any face or shoulder button)</span>
+        <span><kbd>B</kbd> back</span>
+        <span><kbd>START</kbd> pause</span>
+      </p>
     </section>
 
-    <section>
-      <h2>On the touch screen</h2>
-      <div class="shots">
-        <figure><img src="img/shot-title.png" width="400" height="480" alt="Title menu with three episode cards, Ranking and Options"><figcaption><b>Three episodes</b>Each card shows a bug you only meet there.</figcaption></figure>
-        <figure><img src="img/shot-pause.png" width="400" height="480" alt="Pause menu with Resume and Quit to title"><figcaption><b>Pause</b>Quit to title asks for a second tap before it throws the run away.</figcaption></figure>
-        <figure><img src="img/shot-options.png" width="400" height="480" alt="Options with Layout, Widescreen, Music and Sound"><figcaption><b>Options</b>Drag the volume bars; pick the original PC framing if you prefer it.</figcaption></figure>
-        <figure><img src="img/shot-record.png" width="400" height="480" alt="New record screen with the name being typed"><figcaption><b>Ranking</b>Type your name with the system keyboard or pick letters with the +Control Pad.</figcaption></figure>
-      </div>
-    </section>
-
-    <section>
-      <h2>Who you will be shooting</h2>
-      <p class="soft">Sprites straight from the game, at twice their size.</p>
-      <div class="ep">
-        <img class="bg" src="img/bg-ep1.png" width="400" height="300" alt="Episode 1 background: a canyon">
-        <div class="foes"><b>Episode 1</b><img class="px" src="img/foes-ep1.png" width="406" height="130" alt="Four enemies of episode 1"></div>
-        <img class="bg" src="img/bg-ep2.png" width="400" height="300" alt="Episode 2 background: snowy mountains">
-        <div class="foes"><b>Episode 2</b><img class="px" src="img/foes-ep2.png" width="456" height="158" alt="Four enemies of episode 2"></div>
-        <img class="bg" src="img/bg-ep3.png" width="400" height="300" alt="Episode 3 background: desert rocks">
-        <div class="foes"><b>Episode 3</b><img class="px" src="img/foes-ep3.png" width="496" height="128" alt="Four enemies of episode 3"></div>
-      </div>
-    </section>
-
-    <section>
-      <h2>What 1.1 changed</h2>
-      <p>The menus were redrawn. Left is 1.0, right is 1.1.</p>
-      <div class="pair">
-        <img src="img/v10-title.png" width="320" height="240" alt="Version 1.0 title menu: blue tiles with large numbers">
-        <img src="img/v11-title.png" width="320" height="240" alt="Version 1.1 title menu: white cards with a picture of each episode">
-        <img src="img/v10-game.png" width="320" height="240" alt="Version 1.0 status screen with small pixel hearts">
-        <img src="img/v11-game.png" width="320" height="240" alt="Version 1.1 status screen with large hearts and numbers">
-      </div>
-      <figure class="banner"><img src="img/banner.png" width="400" height="240" alt="The HOME Menu banner: the pet above the PetWings logo, as 3D slabs"><figcaption>The HOME Menu banner is now a 3D model cut from the game's own sprites.</figcaption></figure>
-    </section>
-
-    <section>
-      <h2>Controls</h2>
-      <table>
-        <tr><th>Circle Pad, +Control Pad</th><td>Move the pet; choose in menus</td></tr>
-        <tr><th>A</th><td>Shoot (in play every face and shoulder button shoots); confirm</td></tr>
-        <tr><th>B</th><td>Back, cancel, delete a letter</td></tr>
-        <tr><th>START</th><td>Pause; finish typing your name</td></tr>
-      </table>
-      <p class="soft">Every 50 potions raise your shot power, up to level 6. Scores and settings are kept in the game's own save data.</p>
+    <section class="made">
+      <p class="kicker">How it was made</p>
+      <h2>Decompiled, then rewritten</h2>
+      <p>This port was made by Claude, Anthropic's AI, with me helping along the way. The original PetWings package ships <code>PetWings.exe</code> next to <code>PetWings.pdb</code>, its debug symbols, so the names survived. Claude opened both in Ghidra, decompiled the game's 478 functions, cleaned them up and rewrote them as C++ that keeps the original classes: <code>JGame</code>, <code>JEnemyChara</code>, <code>JBossChara01</code> to <code>05</code>. Graphics, sounds and level scripts come out of the exe's own resources.</p>
+      <p>So it isn't an emulator or a wrapper. It's built with devkitARM on libctru, citro2d/citro3d and ndsp. The logic runs at the original's 25 steps a second, with the same random number sequence, pixel collisions and boss patterns. One thing does sound different: the music is the original MIDI rendered to Ogg, since the 3DS has no MIDI synth.</p>
+      <p class="soft">If something plays differently from the Windows version, <a href="https://github.com/MBaliver/Petwings-3DS/issues">open an issue</a>.</p>
     </section>
   </main>
 
   <footer>
-    PetWings is © Saito Games, released as freeware. Port by MBaliver; not affiliated with Saito Games.
-    <a href="https://github.com/MBaliver/Petwings-3DS">github.com/MBaliver/Petwings-3DS</a>
+    PetWings is © Saito Games, released as freeware; its graphics, sounds, music and levels are included unchanged. 3DS port by Claude, with MBaliver helping; not affiliated with Saito Games. Port code under the MIT License.
+    The HOME Menu banner is built with <a href="https://github.com/skyfloogle/pycgfx">pycgfx</a>; Ogg decoding by stb_vorbis.
   </footer>
 </div>
 </body>

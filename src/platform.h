@@ -22,7 +22,10 @@ enum : int {
 struct Surface {
     int w = BASE_W;
     int h = MAX_SCREEN_H;
+    bool halfRes = false;
     uint8_t px[MAX_SCREEN_W * MAX_SCREEN_H];
+    int stride() const { return halfRes ? (w + 1) >> 1 : w; }
+    int bufH() const { return halfRes ? (h + 1) >> 1 : h; }
 };
 Surface* DDGetBackBuffer();
 int DDGetScreenWidth();                       // logical width of the play field
