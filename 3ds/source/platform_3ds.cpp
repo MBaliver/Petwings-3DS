@@ -6,6 +6,9 @@
 // FILTER NEAREST, one pixel of it). WIDESCREEN BORDERS keeps the original 640-wide game and fills
 // the sides with the darkened scenery, like the desktop build.
 //
+// Stereoscopic 3D: stereo.cpp draws the same frame on the GPU, once per eye, from the recorded
+// drawing calls. With the 3D slider down (or 3D off) the software picture described above is used.
+//
 // Bottom screen: a touch UI drawn with the system font and sprites taken from the game.
 #include <3ds.h>
 #include <citro3d.h>
@@ -20,6 +23,7 @@
 #include <sys/stat.h>
 #include <vector>
 #include "game.h"
+#include "stereo.h"
 
 #define STB_VORBIS_HEADER_ONLY
 #include "stb_vorbis.c"
@@ -48,6 +52,9 @@ bool g_compactGame = false;  // playing in the 3DS layout (see PlatformSetupScre
 u32 g_ticks = 0;  // video frames (60 Hz), for UI animation
 
 C3D_RenderTarget* g_top = nullptr;
+C3D_RenderTarget* g_topR = nullptr;  // right eye
+bool g_has3DScreen = false;  // false on the 2DS models
+const DrawList* g_drawList = nullptr;  // the last game frame, as drawing calls
 bool g_wide = false;  // top screen in 800x240 mode (all models except the original 2DS)
 float g_topW = 400;   // top screen width in render-target pixels
 C3D_RenderTarget* g_bot = nullptr;
@@ -71,6 +78,8 @@ bool g_keyboardNow = false;
 
 // touch buttons, registered while drawing the bottom screen
 enum ButtonId { BTN_NONE = -1, BTN_PAUSE, BTN_RESUME, BTN_QUIT, BTN_KEYBOARD, BTN_CANCEL, BTN_DONE, BTN_DELETE, BTN_BACK,
+                BTN_3D_OPEN = 40, BTN_3D_CLOSE, BTN_3D_RESET, BTN_3D_SWITCH,
+                BTN_3D_DEPTH = 48, BTN_3D_POP, BTN_3D_FX,  // + effect (9)
                 BTN_MENU = 100 };  // + row * 4 + (0 activate, 1 decrease, 2 increase, 3 volume slider)
 constexpr float SLIDER_X = 146, SLIDER_W = 116;  // volume slider track on the options screen
 struct Button { float x, y, w, h; int id; };
@@ -219,15 +228,24 @@ Surface* DDGetBackBuffer() { return &g_backBuffer; }
 int DDGetScreenWidth() { return g_backBuffer.w; }
 const uint8_t* GetPalette() { return g_palette; }
 
-void FillBufferRect(Surface* s, uint8_t c) { memset(s->px, c, (size_t)s->stride() * s->bufH()); }
+void FillBufferRect(Surface* s, uint8_t c) {
+    DrawCmd d;
+    d.kind = DrawCmd::FILL;
+    d.value = c;
+    if (!DrawListRecord(d)) memset(s->px, c, (size_t)s->stride() * s->bufH());
+}
 
 void FadeOut(Surface* s, int percent) {
     int dw = s->stride(), dh = s->bufH();
     int p = std::max(0, std::min(100, percent));
-    if (p == 100) { memset(s->px, 0, (size_t)dw * dh); NoteFadeBand(SCREEN_H / 2); return; }
+    if (p == 100) { FillBufferRect(s, 0); NoteFadeBand(SCREEN_H / 2); return; }
     if (p < 1) return;
     int band = (int)((float)SCREEN_H * 0.5f * ((float)p / 100.0f));
     NoteFadeBand(band);
+    DrawCmd d;
+    d.kind = DrawCmd::FADE;
+    d.value = p;
+    if (DrawListRecord(d)) return;
     int b = std::min(dh, s->halfRes ? (band >> 1) : band);
     if (b <= 0) return;
     memset(s->px, 0, (size_t)b * dw);
@@ -394,6 +412,10 @@ static void LoadConfig() {
         else if (k == "widescreen") g_config.wide = v == "borders" ? WIDE_BORDERS : WIDE_EXPANDED;
         else if (k == "music" && n >= 0 && n <= 10) g_config.musicVolume = n;
         else if (k == "sfx" && n >= 0 && n <= 10) g_config.sfxVolume = n;
+        else if (k == "3d") stereo::cfg.on = n != 0;
+        else if (k == "3d_depth" && n >= 0 && n <= 10) stereo::cfg.depth = n;
+        else if (k == "3d_popout" && n >= 0 && n <= 10) stereo::cfg.pop = n;
+        else if (k == "3d_effects") stereo::cfg.fx = n & stereo::FX_ALL;
     }
 }
 
@@ -403,7 +425,11 @@ static void SaveConfig() {
                               "\nhires=" + (c.hires ? "1" : "0") +
                               "\nwidescreen=" + (c.wide == WIDE_BORDERS ? "borders" : "expanded") +
                               "\nmusic=" + std::to_string(c.musicVolume) +
-                              "\nsfx=" + std::to_string(c.sfxVolume) + "\n");
+                              "\nsfx=" + std::to_string(c.sfxVolume) +
+                              "\n3d=" + (stereo::cfg.on ? "1" : "0") +
+                              "\n3d_depth=" + std::to_string(stereo::cfg.depth) +
+                              "\n3d_popout=" + std::to_string(stereo::cfg.pop) +
+                              "\n3d_effects=" + std::to_string(stereo::cfg.fx) + "\n");
 }
 
 static void SetTopMode(bool wide);
@@ -455,7 +481,7 @@ void PlatformSetupScreen(bool gameplay) {
 }
 
 // ======================================================================= pause / navigation
-static int g_pauseSel = 0;  // 0 = resume, 1 = quit to title
+static int g_pauseSel = 0;  // 0 = resume, 1 = 3D settings, 2 = quit to title
 static bool g_quitArmed = false;  // "Quit to title" was chosen once: the second time quits
 
 static bool InGameplay() {
@@ -522,13 +548,83 @@ static int ButtonAt(float x, float y) {
     return BTN_NONE;
 }
 
+// ----------------------------------------------------------------------- 3D settings page
+// Opened from OPTIONS (the top screen shows a demo scene) or from the pause menu (it shows the
+// paused game). Everything changes on the top screen at once; saved when the page closes.
+static bool g_page3d = false;
+static int g_sel3d = 0;  // 0 mode, 1 depth, 2 pop-out, 3.. effects (3 columns)
+constexpr int SEL_FX = 3, SEL_COUNT = SEL_FX + stereo::FX_COUNT;
+
+bool PlatformHasStereoOptions() { return g_has3DScreen; }  // the 2DS models have no 3D screen
+std::string PlatformStereoSummary() {
+    return stereo::cfg.on ? "On" : "Off";
+}
+void PlatformOpenStereoOptions() {
+    g_page3d = true;
+    g_sel3d = 0;
+    g_padConsumed |= g_padHeld;
+    if (!g_paused) stereo::DemoReset();
+}
+static void Close3D() {
+    SoundPlay(3);
+    g_page3d = false;
+    SaveConfig();
+}
+static void Reset3D() {
+    SoundPlay(3);
+    const bool on = stereo::cfg.on;
+    stereo::cfg = stereo::Config();
+    stereo::cfg.on = on;
+}
+static void Switch3D() { SoundPlay(11); stereo::cfg.on = !stereo::cfg.on; }
+static void SetLevel3D(int& v, int want) {
+    want = std::max(0, std::min(10, want));
+    if (want != v) { v = want; SoundPlay(11); }
+}
+static void ToggleFx3D(int k) { SoundPlay(11); stereo::cfg.fx ^= 1 << k; }
+
+static void Input3D(u32 pressed) {
+    if (pressed & (KEY_B | KEY_START | KEY_SELECT)) { Close3D(); return; }
+    if (pressed & KEY_X) { Reset3D(); return; }
+    const int dx = pressed & KEY_DRIGHT ? 1 : pressed & KEY_DLEFT ? -1 : 0;
+    const int dy = pressed & KEY_DDOWN ? 1 : pressed & KEY_DUP ? -1 : 0;
+    int s = g_sel3d;
+    if (dy) {
+        if (s < SEL_FX) s += dy;  // into the grid: its left column
+        else if (s + dy * 3 < SEL_COUNT) s = s + dy * 3 < SEL_FX ? SEL_FX - 1 : s + dy * 3;
+        s = std::max(0, s);
+    } else if (dx && s >= SEL_FX) {
+        const int col = (s - SEL_FX) % 3 + dx;
+        if (col >= 0 && col < 3) s += dx;
+    }
+    if (s != g_sel3d) { g_sel3d = s; SoundPlay(11); return; }
+    if (s == 0) {
+        if (pressed & KEY_A || (dx && (dx > 0) != stereo::cfg.on)) Switch3D();
+    } else if (s == 1 || s == 2) {
+        int& v = s == 1 ? stereo::cfg.depth : stereo::cfg.pop;
+        if (dx) SetLevel3D(v, v + dx);
+        else if (pressed & KEY_A) SetLevel3D(v, (v + 1) % 11);
+    } else if (s >= SEL_FX && pressed & KEY_A) {
+        ToggleFx3D(s - SEL_FX);
+    }
+}
+
 static void PressButton(int id) {
+    if (id >= BTN_3D_FX && id < BTN_3D_FX + stereo::FX_COUNT) {
+        g_sel3d = SEL_FX + id - BTN_3D_FX;
+        ToggleFx3D(id - BTN_3D_FX);
+        return;
+    }
     switch (id) {
+    case BTN_3D_OPEN: SoundPlay(11); PlatformOpenStereoOptions(); break;
+    case BTN_3D_CLOSE: Close3D(); break;
+    case BTN_3D_SWITCH: g_sel3d = 0; Switch3D(); break;
+    case BTN_3D_RESET: Reset3D(); break;
     case BTN_PAUSE: if (InGameplay()) { SoundPlay(11); SetPaused(true); } break;
     case BTN_RESUME: SoundPlay(3); SetPaused(false); break;
     case BTN_QUIT:
         if (g_quitArmed) { SoundPlay(3); BackToTitle(); }
-        else { SoundPlay(11); g_pauseSel = 1; g_quitArmed = true; }
+        else { SoundPlay(11); g_pauseSel = 2; g_quitArmed = true; }
         break;
     case BTN_CANCEL: SoundPlay(11); g_quitArmed = false; break;
     case BTN_KEYBOARD: SoundPlay(11); g_keyboardNow = true; break;
@@ -579,13 +675,17 @@ static void PollInput() {
     APPDATA* a = GetAppData();
     auto consume = [&](u32 k) { pressed &= ~k; g_padConsumed |= k; };
 
-    if (g_paused) {
+    if (g_page3d) {
+        Input3D(pressed);
+        consume(pressed);
+    } else if (g_paused) {
         if (pressed & (KEY_DUP | KEY_DDOWN)) {
-            int s = pressed & KEY_DUP ? 0 : 1;
+            int s = g_has3DScreen ? std::max(0, std::min(2, g_pauseSel + (pressed & KEY_DUP ? -1 : 1))) : pressed & KEY_DUP ? 0 : 2;
             if (s != g_pauseSel) { g_pauseSel = s; g_quitArmed = false; SoundPlay(11); }
         }
         if (pressed & KEY_A) {
             if (g_pauseSel == 0) { SoundPlay(3); SetPaused(false); }
+            else if (g_pauseSel == 1) { SoundPlay(11); PlatformOpenStereoOptions(); }
             else if (!g_quitArmed) { SoundPlay(11); g_quitArmed = true; }
             else { SoundPlay(3); BackToTitle(); }
         } else if (pressed & KEY_B) {
@@ -628,6 +728,11 @@ static void PollInput() {
         g_touchDown = false;
         if (g_touchButton != BTN_NONE && ButtonAt(g_touch.px, g_touch.py) == g_touchButton) PressButton(g_touchButton);
         g_touchButton = BTN_NONE;
+    }
+    if (g_touchDown && g_page3d && (g_touchButton == BTN_3D_DEPTH || g_touchButton == BTN_3D_POP)) {
+        const bool pop = g_touchButton == BTN_3D_POP;
+        g_sel3d = pop ? 2 : 1;
+        SetLevel3D(pop ? stereo::cfg.pop : stereo::cfg.depth, (int)lroundf((g_touch.px - SLIDER_X) / SLIDER_W * 10.0f));
     }
     // volume sliders: the value walks towards the stylus, one step per game tick
     if (g_touchDown && g_touchButton >= BTN_MENU && (g_touchButton - BTN_MENU) % 4 == 3) {
@@ -1206,21 +1311,31 @@ void PauseScreen() {
     C2D_DrawRectSolid(0, 0, 0.5f, BOT_W, BOT_H, Rgba(10, 24, 64, 110));
     Header("Paused");
     Sprite(ui_petfly_idx, 160, 60 + sinf(g_ticks * 0.06f) * 2.0f, 56.0f / Img(ui_petfly_idx).subtex->width);
+    // a third button for the 3D settings, except on the 2DS models
+    const float h = g_has3DScreen ? 34 : 48, yQuit = g_has3DScreen ? 166 : 148, y0 = g_has3DScreen ? 88 : 90, mid = h / 2;
+    const float px = g_has3DScreen ? 24 : 27;
     bool on = g_pauseSel == 0 && !g_quitArmed;
-    float dy = Btn(24, 90, 272, 48, BTN_RESUME, on);
-    float gx = 160 - (LabelW("Resume", 28) + 22) / 2;
-    Icon(on ? ui_ic_play_w_idx : ui_ic_play_idx, gx + 6, 114 + dy);
-    Label("Resume", gx + 22, 114 + dy, 28, on ? WHITE : INK);
+    float dy = Btn(24, y0, 272, h, BTN_RESUME, on);
+    float gx = 160 - (LabelW("Resume", px) + 22) / 2;
+    Icon(on ? ui_ic_play_w_idx : ui_ic_play_idx, gx + 6, y0 + mid + dy);
+    Label("Resume", gx + 22, y0 + mid + dy, px, on ? WHITE : INK);
+    if (g_has3DScreen) {
+        on = g_pauseSel == 1 && !g_quitArmed;
+        dy = Btn(24, 127, 272, h, BTN_3D_OPEN, on);
+        gx = 160 - (LabelW("3D settings", px) + 28) / 2;
+        Icon(on ? ui_ic_sliders_w_idx : ui_ic_sliders_idx, gx + 10, 127 + mid + dy);
+        Label("3D settings", gx + 28, 127 + mid + dy, px, on ? WHITE : INK);
+    }
     if (g_quitArmed) {  // the only fully coloured card: a deliberate warning
-        dy = Btn(24, 148, 272, 48, BTN_QUIT, false, ui_skin_red_idx);
-        Label("Tap again to quit", 160, 172 + dy, 26, WHITE, CENTER);
+        dy = Btn(24, yQuit, 272, h, BTN_QUIT, false, ui_skin_red_idx);
+        Label("Tap again to quit", 160, yQuit + mid + dy, px, WHITE, CENTER);
         Tab(false, "Cancel", "B", BTN_CANCEL);
     } else {
-        on = g_pauseSel == 1;
-        dy = Btn(24, 148, 272, 48, BTN_QUIT, on);
-        gx = 160 - (LabelW("Quit to title", 26) + 28) / 2;
-        Icon(on ? ui_ic_home_w_idx : ui_ic_home_idx, gx + 10, 171 + dy);
-        Label("Quit to title", gx + 28, 172 + dy, 26, on ? WHITE : INK);
+        on = g_pauseSel == 2;
+        dy = Btn(24, yQuit, 272, h, BTN_QUIT, on);
+        gx = 160 - (LabelW("Quit to title", px) + 28) / 2;
+        Icon(on ? ui_ic_home_w_idx : ui_ic_home_idx, gx + 10, yQuit + mid - 1 + dy);
+        Label("Quit to title", gx + 28, yQuit + mid + dy, px, on ? WHITE : INK);
     }
 }
 
@@ -1303,6 +1418,63 @@ void TitleMenu(const PortMenu& pm) {
     CreditLine(221, 17);
 }
 
+// 0..10 bar with its number, in a row at y (tap or drag; see PollInput)
+void LevelBar(int val, float y, float h, int id) {
+    const float my = y + h / 2, cy = roundf(my - 1), fw = roundf(SLIDER_W * val / 10.0f);
+    if (id != BTN_NONE) g_buttons.push_back({SLIDER_X - 12, y, SLIDER_W + 24, h, id});
+    Slice3(ui_slider_track_idx, SLIDER_X, cy - 5, SLIDER_W, 10, 5);
+    if (fw > 8) Slice3(ui_slider_fill_idx, SLIDER_X, cy - 5, fw, 10, 5);
+    if (h > 30)
+        for (int k = 1; k < 10; k++) C2D_DrawRectSolid(roundf(SLIDER_X + SLIDER_W * k / 10.0f), cy + 8, 0.5f, 1, 2, Rgba(170, 178, 188));
+    C2D_DrawImageAt(Img(ui_knob_idx), SLIDER_X + fw - 14, cy - 14, 0.5f);
+    char num[8];
+    snprintf(num, sizeof num, "%d", val);
+    Label(num, 298, my, 23, INK, RIGHT);
+}
+
+void Page3D() {
+    const stereo::Config& c = stereo::cfg;
+    const bool on = c.on;
+    Header("3D settings");
+    const float x = 14, w = 292;
+    Plate(x, 36, w, 30);
+    if (g_sel3d == 0) Ring(x + 1, 37, w - 2, 28);
+    Label("Stereo 3D", x + 14, 51, 20, INK);
+    Slice3(ui_seg_track_idx, 142, 38, 156, 26, 13);
+    for (int k = 0; k < 2; k++) {
+        const float kx = 142 + k * 78;
+        const bool here = (k == 1) == c.on;
+        if (here) Slice3(ui_seg_on_idx, kx + 2, 40, 74, 22, 11);
+        else g_buttons.push_back({kx, 34, 78, 32, BTN_3D_SWITCH});
+        Label(k ? "On" : "Off", kx + 39, 51, 18, here ? WHITE : INK_SOFT, CENTER);
+    }
+    for (int k = 0; k < 2; k++) {
+        const float y = 71 + k * 30;
+        Plate(x, y, w, 26);
+        if (g_sel3d == 1 + k) Ring(x + 1, y + 1, w - 2, 24);
+        Label(k ? "Pop-out" : "Depth", x + 14, y + 13, 20, on ? INK : INK_SOFT);
+        LevelBar(k ? c.pop : c.depth, y, 26, BTN_3D_DEPTH + k);
+    }
+    // effects, in the order of stereo::Fx
+    static const char* names[stereo::FX_COUNT] = {"Scenery relief", "Shadows", "Perspective", "Solid letters", "Sparks",
+                                                  "Snow & dust", "Look around", "Impacts", "Diving foes"};
+    for (int k = 0; k < stereo::FX_COUNT; k++) {
+        const float cw = 94, ch = 21, cx = x + (k % 3) * 99.0f, cy = 132 + (k / 3) * 24.0f;
+        const bool lit = (c.fx >> k) & 1;
+        const float dy = Btn(cx, cy, cw, ch, BTN_3D_FX + k, false, lit ? ui_skin_orange_idx : ui_skin_white_idx);
+        if (g_sel3d == SEL_FX + k) {
+            C2D_ImageTint t;  // orange on orange would not show: this ring is dark blue
+            C2D_PlainImageTint(&t, Rgba(16, 48, 120, 255), 1);
+            Slice(ui_ring_idx, cx - 7, cy - 7 + dy, cw + 14, ch + 14, 19, 17, 19, 17, &t);
+        }
+        Label(names[k], cx + cw / 2, cy + ch / 2 + dy, 17, lit ? WHITE : INK_SOFT, CENTER, cw - 10);
+    }
+    Tab(false, "Back", "B", BTN_3D_CLOSE);
+    Tab(true, "Reset", "X", BTN_3D_RESET);
+    if (c.on && osGet3DSliderState() <= 0)
+        Label("3D slider is down", 160, 220, 17, WHITE, CENTER, 74);
+}
+
 void OptionsMenu(const PortMenu& pm) {
     Header("Options");
     int row = 0, shown = (int)pm.labels.size() - (pm.backRow >= 0);
@@ -1324,7 +1496,7 @@ void OptionsMenu(const PortMenu& pm) {
 
         Plate(x, y, w, h);
         if (pm.sel == i) Ring(x + 1, y + 1, w - 2, h - 2);
-        std::string name = Pretty(volume ? lab.substr(0, lab.find(" VOLUME")) : lab);
+        std::string name = lab == "3D EFFECT" ? "3D effect" : Pretty(volume ? lab.substr(0, lab.find(" VOLUME")) : lab);
         Label(name.c_str(), x + 14, my, 21, dev ? DANGER : INK, LEFT, 108);
         if (two[0]) {  // two choices: both visible, tap the other one to switch
             const float sx = 142, sw = 156, sh = std::min(30.0f, h - 6), sy = roundf(my - sh / 2);
@@ -1337,15 +1509,11 @@ void OptionsMenu(const PortMenu& pm) {
             }
         } else if (volume) {  // bar: tap or drag; +Control Pad left/right also works
             int val = std::max(0, std::min(10, atoi(v.c_str())));
-            const float cy = roundf(my - 1), fw = roundf(SLIDER_W * val / 10.0f);
-            if (base != BTN_NONE) g_buttons.push_back({SLIDER_X - 12, y, SLIDER_W + 24, h, base + 3});
-            Slice3(ui_slider_track_idx, SLIDER_X, cy - 5, SLIDER_W, 10, 5);
-            if (fw > 8) Slice3(ui_slider_fill_idx, SLIDER_X, cy - 5, fw, 10, 5);
-            for (int k = 1; k < 10; k++) C2D_DrawRectSolid(roundf(SLIDER_X + SLIDER_W * k / 10.0f), cy + 8, 0.5f, 1, 2, Rgba(170, 178, 188));
-            C2D_DrawImageAt(Img(ui_knob_idx), SLIDER_X + fw - 14, cy - 14, 0.5f);
-            char num[8];
-            snprintf(num, sizeof num, "%d", val);
-            Label(num, x + w - 8, my, 23, INK, RIGHT);
+            LevelBar(val, y, h, base != BTN_NONE ? base + 3 : BTN_NONE);
+        } else if (lab == "3D EFFECT") {  // opens its own page
+            float dy = Btn(142, my - h / 2 + 2, 156, h - 4, base, false);
+            Label(v.c_str(), 212, my + dy, 18, INK, CENTER, 122);
+            Label("›", 287, my + dy - 2, 24, DEEP, CENTER);
         } else {  // any other row: value between two arrows
             const float bs = std::min(30.0f, h - 4), ax0 = 142, ax1 = 298 - bs;
             float dy = Btn(ax0, my - bs / 2, bs, bs, base != BTN_NONE ? base + 1 : BTN_NONE, false);
@@ -1383,6 +1551,8 @@ void MenuScreen() {
 
 }  // namespace ui
 
+static bool g_stereoFrame = false;  // this video frame is composed by stereo.cpp
+
 static void DrawBottomScreen() {
     g_buttons.clear();
     C2D_TargetClear(g_bot, Rgba(30, 90, 190));
@@ -1391,7 +1561,8 @@ static void DrawBottomScreen() {
     if (GetPortMenu().kind == PortMenu::NONE) GetPortMenu().tapRow = -1;
     APPDATA* a = GetAppData();
     JGame* game = GetCurrentGame();
-    if (g_paused && a->gameState == IN_GAME) ui::PauseScreen();
+    if (g_page3d) ui::Page3D();
+    else if (g_paused && a->gameState == IN_GAME) ui::PauseScreen();
     else if (NameEntryActive()) ui::NameScreen();
     else if (a->gameState == IN_GAME && game && game->myChara) ui::GameScreen(game);
     else ui::MenuScreen();
@@ -1399,7 +1570,7 @@ static void DrawBottomScreen() {
         C2D_DrawRectSolid(0, 225, 0.8f, 196, 15, Rgba(0, 0, 0, 180));
         char buf[64];
         snprintf(buf, sizeof buf, "FPS:%.0f GP:%.1f UP:%.1f %s",
-                 g_perf.fps, g_perf.gpMs, g_perf.upMs, g_backBuffer.halfRes ? "half" : "full");
+                 g_perf.fps, g_perf.gpMs, g_perf.upMs, g_stereoFrame ? "3D" : g_backBuffer.halfRes ? "half" : "full");
         ui::Text(buf, 4, 226, 0.40f, ui::WHITE);
     }
 }
@@ -1516,12 +1687,58 @@ static Cam ApplyCamFx(const Cam& b) {
     return v;
 }
 
-static void DrawTopScreen() {
+static void DrawOverlays(float eye);
+
+// 0 = flat picture; follows the console's 3D slider.
+static float StereoStrength() {
+    if (stereo::cfg.on && g_topR) return std::max(0.0f, std::min(1.0f, osGet3DSliderState()));
+    return 0;
+}
+// The settings page opened from OPTIONS shows the demo scene, which only stereo.cpp can draw.
+static bool DemoOnTop() { return g_page3d && !g_paused; }
+
+static void DrawStereo(const Cam& cam, float strength) {
+    static int frame = 0;
+    const bool demo = DemoOnTop(), moving = demo || (!g_paused && g_countdown == 0);
+    const DrawList* list = g_drawList;
+    stereo::View view = {cam.x, cam.y, cam.w, cam.h};
+    if (demo) {
+        const int last = frame * 25 / 60;
+        frame++;
+        list = &stereo::DemoList(frame * 25 / 60 != last);
+        view = {(FRAME_W - list->fieldW) / 2.0f, 0, (float)list->fieldW, (float)list->fieldH};
+    }
+    stereo::Compose(*list, view, strength, moving);
+    auto eye = [&](float side) {
+        stereo::DrawEye(side);
+        // widescreen "borders": the sides are dimmed, like in the flat picture
+        const int side4x3 = (FRAME_W - list->fieldW) / 2;
+        if (!demo && side4x3 > 0 && list->fieldH == MAX_SCREEN_H && !g_compactGame) {
+            const float w = side4x3 * 400.0f / view.w;
+            C2D_DrawRectSolid(0, 0, 0.5f, w, 240, Rgba(0, 0, 0, 153));
+            C2D_DrawRectSolid(400 - w, 0, 0.5f, w, 240, Rgba(0, 0, 0, 153));
+        }
+        DrawOverlays(side);
+    };
     C2D_TargetClear(g_top, Rgba(0, 0, 0));
     C2D_SceneBegin(g_top);
+    if (strength <= 0) {
+        eye(0);
+    } else {
+        eye(1);
+        C2D_TargetClear(g_topR, Rgba(0, 0, 0));
+        C2D_SceneBegin(g_topR);
+        eye(-1);
+    }
+}
+
+static void DrawTopScreen(float strength) {
     UpdateCamera();
     WatchGame();
     const Cam v = ApplyCamFx(g_cam);
+    if (g_stereoFrame) { DrawStereo(v, strength); return; }
+    C2D_TargetClear(g_top, Rgba(0, 0, 0));
+    C2D_SceneBegin(g_top);
     const float sc = g_backBuffer.halfRes ? 0.5f : 1.0f;
     g_frameSub.left = (v.x * sc) / g_texW;
     g_frameSub.right = ((v.x + v.w) * sc) / g_texW;
@@ -1529,11 +1746,18 @@ static void DrawTopScreen() {
     g_frameSub.bottom = 1.0f - ((v.y + v.h) * sc) / g_texH;
     C2D_DrawParams dp = {{0, 0, g_topW, 240}, {0, 0}, 0.5f, 0.0f};
     C2D_DrawImage(g_frameImg, &dp, nullptr);
+    DrawOverlays(0);
+}
 
-    // overlays are laid out on a 400x240 canvas; in 800px mode it is stretched 2x horizontally
+// Pause card and countdown; in 3D they stand in front of the game.
+static void DrawOverlays(float eye) {
+    // laid out on a 400x240 canvas; in 800px mode it is stretched 2x horizontally
     C2D_ViewScale(g_topW / 400.0f, 1.0f);
-    if (g_paused) {
+    if (g_page3d) {
+        // nothing over the picture being adjusted
+    } else if (g_paused) {
         C2D_DrawRectSolid(0, 0, 0.5f, 400, 240, Rgba(0, 10, 30, 150));
+        C2D_ViewTranslate(stereo::Shift(0.6f, eye), 0);
         ui::Card(126, 94, 148, 52, 14);
         ui::PauseIcon(146, 115, ui::INK);
         ui::Text("Paused", 214, 105, 0.8f, ui::INK, ui::CENTER);
@@ -1541,6 +1765,7 @@ static void DrawTopScreen() {
         int n = (g_countdown + 39) / 40;  // 3, 2, 1
         float f = (g_countdown % 40) / 40.0f;  // 1 -> 0 within each number
         C2D_DrawRectSolid(0, 0, 0.5f, 400, 240, Rgba(0, 10, 30, (int)(70 * std::min(1.0f, g_countdown / 20.0f))));
+        C2D_ViewTranslate(stereo::Shift(-0.4f + 1.6f * f, eye), 0);  // each number starts at the player's nose
         char num[12];
         snprintf(num, sizeof num, "%d", n);
         float size = 1.6f + 0.6f * f;
@@ -1558,13 +1783,16 @@ static void RenderFrame() {
     g_ticks++;
     C2D_TextBufClear(g_textBuf);
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);  // the GPU is done with the last frame: safe to update the texture
-    if (g_frameDirty) {
+    const float strength = StereoStrength();
+    g_stereoFrame = g_drawList && (strength > 0 || DemoOnTop());
+    if (g_frameDirty && !g_stereoFrame) {  // (in 3D it stays due, for when the slider goes down)
         u64 u0 = svcGetSystemTick();
+        if (g_drawList) ReplayDrawList(*g_drawList, &g_backBuffer);
         UploadFrame();
         upMs = (double)(svcGetSystemTick() - u0) / ticksPerMs;
         g_frameDirty = false;
     }
-    DrawTopScreen();
+    DrawTopScreen(strength);
     DrawBottomScreen();
     C3D_FrameEnd(0);
     double totalMs = (double)(svcGetSystemTick() - t0) / ticksPerMs;
@@ -1618,12 +1846,18 @@ int main(int, char**) {
     osSetSpeedupEnable(true);  // New 3DS: 804 MHz
     gfxInitDefault();
     BootLog("gfxInitDefault");
-    gfxSet3D(false);
+    gfxSet3D(false);  // see the main loop
     bool isNew = false;
     APT_CheckNew3DS(&isNew);
     g_isNew3DS = isNew;
     g_backBuffer.halfRes = !g_isNew3DS;
     BootLog("isNew3DS", isNew);
+    u8 model = CFG_MODEL_2DS;
+    cfguInit();
+    CFGU_GetSystemModel(&model);
+    cfguExit();
+    g_has3DScreen = model != CFG_MODEL_2DS && model != CFG_MODEL_N2DSXL;
+    BootLog("model", model);
     C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
     C2D_Init(C2D_DEFAULT_MAX_OBJECTS * 2);
     C2D_Prepare();
@@ -1631,6 +1865,13 @@ int main(int, char**) {
     C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);  // painter's order
     SetTopMode(false);
     BootLog("top target", (long)(intptr_t)g_top);
+    if (g_has3DScreen) {
+        g_topR = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH16);
+        if (g_topR)
+            C3D_RenderTargetSetOutput(g_topR, GFX_TOP, GFX_RIGHT,
+                                      GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8));
+        BootLog("right eye target", (long)(intptr_t)g_topR);
+    }
     g_bot = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     g_textBuf = C2D_TextBufNew(4096);
     BootLog("romfsInit", romfsInit());
@@ -1658,6 +1899,7 @@ int main(int, char**) {
         g_config.musicVolume = 8;
         g_config.sfxVolume = 8;
         LoadConfig();
+        stereo::Init();
         SetTopMode(g_config.hires && PlatformHasHiResOption());
         ApplyFilter();
         LangLoad(g_config.language);
@@ -1696,7 +1938,10 @@ int main(int, char**) {
                 while (accum >= (double)app->delay && steps < 5 && g_running) {
                     accum -= (double)app->delay;
                     u64 gp0 = svcGetSystemTick();
+                    DrawListBegin();
                     GameProcess();
+                    g_drawList = &DrawListEnd();
+                    if (!DemoOnTop()) stereo::Step(*g_drawList, GetAppData()->gameState == IN_GAME ? GetCurrentGame() : nullptr);
                     double gpMs = (double)(svcGetSystemTick() - gp0) / ticksPerMs;
                     g_perf.gpMs = g_perf.gpMs == 0.0 ? gpMs : g_perf.gpMs * 0.9 + gpMs * 0.1;
                     if (g_testMode && GetCurrentGame() && GetCurrentGame()->myChara)
@@ -1710,11 +1955,14 @@ int main(int, char**) {
                 accum = 0;
                 g_perf.steps = 0;
             }
+            gfxSet3D(g_topR && stereo::cfg.on);
             RenderFrame();
             if (g_ticks == 2) BootLog("first frames drawn");
         }
+        if (g_page3d) SaveConfig();
         AppShutdown();
         AudioExit();
+        stereo::Exit();
     }
 
     aptUnhook(&g_aptCookie);

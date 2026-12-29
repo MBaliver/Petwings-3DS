@@ -67,6 +67,40 @@ int GetFadeBand();          // rows covered by FadeOut curtains this frame (top 
 void ResetFrameBackdrop();
 void NoteFadeBand(int band);
 
+// ---------------------------------------------------------------- draw list (port)
+// Between DrawListBegin and DrawListEnd (one game frame) the drawing calls are recorded instead of
+// carried out. ReplayDrawList then draws exactly the same picture into the 8-bit back buffer, or a
+// platform composes it in another way: the Nintendo 3DS one draws it once per eye, using what each
+// thing is (its layer) to place it in depth. Platforms that never call Begin draw as always.
+enum DrawLayer {
+    LAYER_DEFAULT = 0, LAYER_BACKDROP, LAYER_BULLET_BACK, LAYER_ENEMY, LAYER_BOSS, LAYER_BULLET,
+    LAYER_FIRE, LAYER_POTION, LAYER_PET, LAYER_EXPLOSION, LAYER_TEXT, LAYER_HERO, LAYER_HUD,
+    LAYER_INTRO, LAYER_LOGO, LAYER_WINGS, LAYER_FLYBY, LAYER_PICTURE, LAYER_ROW, LAYER_PANEL, LAYER_INPUT,
+};
+// arg depends on the layer: ENEMY 0..1 = how far into its attack, ROW = row number, INTRO = frame
+void SetDrawLayer(DrawLayer layer, float arg = 0);
+struct DrawCmd {
+    enum Kind { FILL, WIDE, SPRITE, FADE } kind = SPRITE;
+    DrawLayer layer = LAYER_DEFAULT;
+    float arg = 0;
+    int seq = 0;             // order inside its layer since SetDrawLayer (boss parts)
+    Image* img = nullptr;    // WIDE, SPRITE
+    int x = 0, y = 0;        // WIDE uses y only
+    int w = 0, h = 0, frame = 0, frames = 1;
+    bool trans = true;       // SPRITE: the image's top-left colour is transparent
+    int value = 0;           // FILL: colour index; FADE: percent
+};
+struct DrawList {
+    std::vector<DrawCmd> cmds;
+    Backdrop backdrop;
+    int fadeBand = 0;
+    int fieldW = BASE_W, fieldH = MAX_SCREEN_H;
+};
+void DrawListBegin();
+const DrawList& DrawListEnd();         // a frame that drew nothing keeps the previous list
+bool DrawListRecord(const DrawCmd& c); // true = recorded, the caller must not draw
+void ReplayDrawList(const DrawList& l, Surface* s);
+
 class JSprite256 {
 public:
     JSprite256(int resId, int numFrames);
@@ -216,6 +250,7 @@ public:
     long repeatValue = 0;
     long gosubIndex = -1;
     int bulletOffsetX = 0, bulletOffsetY = 0;
+    int attackTicks = 0;  // port: frames drawn since it left the formation (depth on the 3DS)
 };
 
 class JEnemySubChara : public JEnemyChara {
@@ -541,7 +576,7 @@ public:
     void SetupOptions();
     void InOptions();
 private:
-    enum Row { ROW_SCALE, ROW_FILTER, ROW_ASPECT, ROW_WIDE, ROW_FULLSCREEN, ROW_MUSIC, ROW_SFX, ROW_LANGUAGE, ROW_BACK, ROW_ZOOM, ROW_HIRES, ROW_DEV_LAYOUT };
+    enum Row { ROW_SCALE, ROW_FILTER, ROW_ASPECT, ROW_WIDE, ROW_FULLSCREEN, ROW_MUSIC, ROW_SFX, ROW_LANGUAGE, ROW_BACK, ROW_ZOOM, ROW_HIRES, ROW_DEV_LAYOUT, ROW_STEREO };
     std::vector<int> rows;
     void Change(int row, int delta);
     std::string ValueText(int row);

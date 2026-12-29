@@ -74,6 +74,10 @@ bool PlatformFixedScreen();
 bool PlatformHasVideoOptions();
 // The console can switch its top screen to a high-resolution mode (New 3DS / New 2DS XL).
 bool PlatformHasHiResOption();
+// Stereoscopic 3D (Nintendo 3DS): OPTIONS gets a row that opens the platform's own 3D settings page.
+bool PlatformHasStereoOptions();
+void PlatformOpenStereoOptions();
+std::string PlatformStereoSummary();  // the row's value
 // Developer options (port): shown in OPTIONS only while the test mode is on (3DS: Konami code on
 // the title menu; desktop: PETWINGS_DEV=1). Holds the layouts players don't get to pick.
 bool PlatformDevMenu();

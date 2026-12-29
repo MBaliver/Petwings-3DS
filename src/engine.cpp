@@ -124,9 +124,66 @@ Image* GetOptionsMenuImage() {
     return slot.get();
 }
 
+// ============================================================== draw list (port)
+static DrawList g_list;
+static bool g_recording = false, g_listFresh = false;
+static DrawLayer g_layer = LAYER_DEFAULT;
+static float g_layerArg = 0;
+static int g_layerSeq = 0;
+
+void SetDrawLayer(DrawLayer layer, float arg) { g_layer = layer; g_layerArg = arg; g_layerSeq = 0; }
+
+void DrawListBegin() {
+    g_recording = true;
+    g_listFresh = false;
+    SetDrawLayer(LAYER_DEFAULT);
+}
+
+bool DrawListRecord(const DrawCmd& c) {
+    if (!g_recording) return false;
+    // a fill or a closed curtain hides everything drawn before it
+    if (!g_listFresh || c.kind == DrawCmd::FILL) g_list.cmds.clear();
+    g_listFresh = true;
+    g_list.cmds.push_back(c);
+    DrawCmd& d = g_list.cmds.back();
+    d.layer = g_layer;
+    d.arg = g_layerArg;
+    d.seq = g_layerSeq++;
+    return true;
+}
+
+const DrawList& DrawListEnd() {
+    g_recording = false;
+    if (g_listFresh) {
+        g_list.backdrop = GetBackdrop();
+        g_list.fadeBand = GetFadeBand();
+        g_list.fieldW = DDGetScreenWidth();
+        g_list.fieldH = SCREEN_H;
+    }
+    return g_list;
+}
+
+static void BlitSprite(const DrawCmd& c, Surface* s);
+
+void ReplayDrawList(const DrawList& l, Surface* s) {
+    const Backdrop keep = GetBackdrop();
+    for (const DrawCmd& c : l.cmds) {
+        switch (c.kind) {
+        case DrawCmd::FILL: FillBufferRect(s, (uint8_t)c.value); break;
+        case DrawCmd::WIDE: DrawWideImage(c.img, s, c.y); break;
+        case DrawCmd::SPRITE: BlitSprite(c, s); break;
+        case DrawCmd::FADE: FadeOut(s, c.value); break;
+        }
+    }
+    GetBackdrop() = keep;
+}
+
 void DrawWideImage(Image* img, Surface* s, int y0) {
     Backdrop& b = GetBackdrop();
     b.type = Backdrop::IMAGE; b.img = img; b.y = y0;
+    DrawCmd c;
+    c.kind = DrawCmd::WIDE; c.img = img; c.y = y0;
+    if (DrawListRecord(c)) return;
     int ox = (s->w - img->w) / 2;
     if (s->halfRes) {
         int dw = s->stride(), dh = (SCREEN_H + 1) >> 1;
@@ -238,7 +295,18 @@ void JSprite256::Move() {
 }
 
 void JSprite256::DrawAtPos(int dx, int dy, Surface* s) {
-    int srcTop = frameIndex * height;
+    DrawCmd c;
+    c.img = img; c.x = dx; c.y = dy; c.w = width; c.h = height;
+    c.frame = frameIndex; c.frames = numFrames; c.trans = transOn != 0;
+    if (!DrawListRecord(c)) BlitSprite(c, s);
+}
+
+static void BlitSprite(const DrawCmd& c, Surface* s) {
+    const Image* img = c.img;
+    const int dx = c.x, dy = c.y, width = c.w, height = c.h;
+    const bool transOn = c.trans;
+    const uint8_t transColor = img->px.empty() ? 0 : img->px[0];
+    int srcTop = c.frame * height;
     if (s->halfRes) {
         int dw = s->stride(), dh = (SCREEN_H + 1) >> 1;
         int hy0 = std::max(0, (dy + 1) >> 1);

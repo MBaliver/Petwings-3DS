@@ -14,6 +14,7 @@ static bool ConfirmPressed() {
 void JScrollingBackground::DrawTiles(JSprite256* tile, unsigned ticks, Surface* s) {
     Backdrop& b = GetBackdrop();
     b.type = Backdrop::TILES; b.img = GetImage(0xbf); b.ticks = ticks;
+    SetDrawLayer(LAYER_BACKDROP);
     int cols = s->w / tile->Width() + 2;
     for (int row = 0; row < 7; row++) {
         for (int col = 0; col < cols; col++) {
@@ -22,6 +23,7 @@ void JScrollingBackground::DrawTiles(JSprite256* tile, unsigned ticks, Surface* 
             tile->Draw(s);
         }
     }
+    SetDrawLayer(LAYER_DEFAULT);
 }
 static JScrollingBackground g_scroller;
 
@@ -49,6 +51,7 @@ void JJsoftLogo::InLogo() {
     FillBufferRect(lpBackBuffer, white);
     GetBackdrop().type = Backdrop::FILL;
     GetBackdrop().color = white;
+    SetDrawLayer(LAYER_INTRO, (float)timeTicks);
     logo->Draw(lpBackBuffer);
 }
 
@@ -153,10 +156,14 @@ void JTitle::InTitle() {
     if (procType == NON) { FadeOut(lpBackBuffer, 100); return; }
     int ox = ScreenOX();
     g_scroller.DrawTiles(background, timeTicks, lpBackBuffer);
+    SetDrawLayer(LAYER_WINGS);
     bigWing1->Draw(lpBackBuffer);
     bigWing2->Draw(lpBackBuffer);
+    SetDrawLayer(LAYER_LOGO);
     titlePetWings->Draw(lpBackBuffer);
+    SetDrawLayer(LAYER_FLYBY);
     bmpChara->Draw(lpBackBuffer);
+    SetDrawLayer(LAYER_DEFAULT);
     {
         PortMenu& pm = GetPortMenu();
         pm.kind = PortMenu::TITLE;
@@ -223,8 +230,10 @@ void JRanking::InRanking() {
     if (procType == NON) { FadeOut(lpBackBuffer, 100); return; }
     int ox = ScreenOX();
     g_scroller.DrawTiles(background, timeTicks, lpBackBuffer);
+    SetDrawLayer(LAYER_LOGO);
     textRanking->Draw(lpBackBuffer);
     for (int i = 0, y = 157; y < 445; i++, y += 36) {
+        SetDrawLayer(LAYER_ROW, (float)i);
         number->DrawNumbers(171 + ox, y + 4, i + 1, 1);
         rankBack->SetPosition(196 + ox, y);
         rankBack->Draw(lpBackBuffer);
@@ -298,16 +307,23 @@ void JContinue::InContinue() {
     if (procTicks > 0) procTicks--;
     if (procType == NON) { FadeOut(lpBackBuffer, 100); return; }
     g_scroller.DrawTiles(background, timeTicks, lpBackBuffer);
-    bmpChara->Draw(lpBackBuffer);
-    textContinue->Draw(lpBackBuffer);
-    textYes->Draw(lpBackBuffer);
-    textNo->Draw(lpBackBuffer);
     JSprite256* sel = selMenu == 0 ? textYes : textNo;
+    SetDrawLayer(LAYER_PICTURE);
+    bmpChara->Draw(lpBackBuffer);
+    SetDrawLayer(LAYER_LOGO);
+    textContinue->Draw(lpBackBuffer);
+    // the picked answer comes forward
+    SetDrawLayer(sel == textYes ? LAYER_TEXT : LAYER_DEFAULT);
+    textYes->Draw(lpBackBuffer);
+    SetDrawLayer(sel == textNo ? LAYER_TEXT : LAYER_DEFAULT);
+    textNo->Draw(lpBackBuffer);
+    SetDrawLayer(LAYER_TEXT);
     int cy = sel->GetCenterY();
     cursorLeft->SetCenterPosition(sel->GetIntX() - 14, cy);
     cursorRight->SetCenterPosition(sel->Width() + sel->GetIntX() + 13, cy);
     cursorLeft->Draw(lpBackBuffer);
     cursorRight->Draw(lpBackBuffer);
+    SetDrawLayer(LAYER_DEFAULT);
     ascii->DrawText(148 + ScreenOX(), 450, Tr("CONTINUE_COST").c_str());
     DrawFade(lpBackBuffer, procType == FADEIN, procType == FADEOUT, procTicks);
 }
@@ -352,8 +368,11 @@ void JEnding::InEnding() {
     if (procType == NON) { FadeOut(lpBackBuffer, 100); return; }
     FillBufferRect(lpBackBuffer, 0);
     DrawWideImage(GetImage(0x127), lpBackBuffer, background->GetIntY());
+    SetDrawLayer(LAYER_LOGO);
     textTheEnd->Draw(lpBackBuffer);
+    SetDrawLayer(LAYER_DEFAULT);
     textStuff->Draw(lpBackBuffer);
+    SetDrawLayer(LAYER_FLYBY);
     chara->Draw(lpBackBuffer);
     DrawFade(lpBackBuffer, procType == FADEIN, procType == FADEOUT, procTicks);
 }
@@ -440,6 +459,7 @@ void JInputText::DrawScreen() {
     FadeOut(lpSurface, 100);
     if (procType != INPUT) return;
     int px = x;
+    SetDrawLayer(LAYER_PANEL);
     winFrame1->SetPosition(px, y); winFrame1->Draw(lpSurface); px += winFrame1->Width();
     for (size_t i = 0; i < msg.size(); i++) {
         winFrame2->SetPosition(px, y); winFrame2->Draw(lpSurface); px += winFrame2->Width();
@@ -451,6 +471,7 @@ void JInputText::DrawScreen() {
         inputBox2->SetPosition(px, y + 37); inputBox2->Draw(lpSurface); px += inputBox2->Width();
     }
     inputBox3->SetPosition(px, y + 37); inputBox3->Draw(lpSurface);
+    SetDrawLayer(LAYER_INPUT);
     ascii->DrawText(winFrame1->Width() + x, y + 14, msg.c_str());
     int cx = ascii->DrawText(x + winFrame1->Width() + inputBox1->Width(), y + 41, text.c_str());
     if (padActive && (int)text.size() < limit) {  // letter being picked, blinking
@@ -483,6 +504,7 @@ JOptions::JOptions() {
     if (fixed) {
         rows = {ROW_ZOOM, ROW_WIDE};
         if (PlatformHasHiResOption()) rows.push_back(ROW_HIRES);
+        if (PlatformHasStereoOptions()) rows.push_back(ROW_STEREO);
     } else if (PlatformHasVideoOptions()) {
         rows = {ROW_SCALE, ROW_FILTER, ROW_ASPECT, ROW_WIDE};
     }
@@ -514,6 +536,7 @@ void JOptions::Change(int row, int delta) {
     case ROW_ZOOM: c.zoom = c.zoom ? 0 : 2; break;  // players pick ORIGINAL or 3DS (= "3DS 2")
     case ROW_DEV_LAYOUT: c.zoom = Cycle(c.zoom, delta, 3); break;  // ORIGINAL, 3DS 1 (waves), 3DS 2
     case ROW_HIRES: c.hires = !c.hires; break;
+    case ROW_STEREO: SoundPlay(11); PlatformOpenStereoOptions(); return;
     case ROW_FILTER: c.filter = Cycle(c.filter, delta, FILTER_COUNT); break;
     case ROW_ASPECT: c.aspect = Cycle(c.aspect, delta, ASPECT_COUNT); break;
     case ROW_WIDE: c.wide = Cycle(c.wide, delta, WIDE_COUNT); break;
@@ -546,6 +569,7 @@ std::string JOptions::ValueText(int row) {
     case ROW_ZOOM: return Tr(c.zoom == 2 ? "VAL_LAYOUT_3DS" : c.zoom ? "VAL_LAYOUT_3DS_WAVES" : "VAL_LAYOUT_ORIGINAL");
     case ROW_DEV_LAYOUT:
         return Tr(c.zoom == 2 ? "VAL_DEV_LAYOUT_CLOSE" : c.zoom ? "VAL_LAYOUT_3DS_WAVES" : "VAL_LAYOUT_ORIGINAL");
+    case ROW_STEREO: return PlatformStereoSummary();
     case ROW_HIRES: return Tr(c.hires ? "VAL_ON" : "VAL_OFF");
     case ROW_SCALE: return Tr(scale[c.scale]);
     case ROW_FILTER: return Tr(filter[c.filter]);
@@ -604,7 +628,7 @@ void JOptions::InOptions() {
 
     static const char* labels[] = {"OPT_SCALE", "OPT_FILTER", "OPT_ASPECT", "OPT_WIDESCREEN",
                                    "OPT_FULLSCREEN", "OPT_MUSIC", "OPT_SFX", "OPT_LANGUAGE", "OPT_BACK", "OPT_ZOOM",
-                                   "OPT_HIRES", "OPT_DEV_LAYOUT"};
+                                   "OPT_HIRES", "OPT_DEV_LAYOUT", "OPT_STEREO"};
     const int ox = ScreenOX(), cx = DDGetScreenWidth() / 2;
     g_scroller.DrawTiles(background, timeTicks, lpBackBuffer);
     {
@@ -622,6 +646,7 @@ void JOptions::InOptions() {
     }
     if (PlatformFixedScreen()) {  // the rows are on the touch screen
         heading->SetCenterPosition(cx, SCREEN_H / 2);
+        SetDrawLayer(LAYER_LOGO);
         heading->Draw(lpBackBuffer);
         DrawFade(lpBackBuffer, procType == FADEIN, procType == FADEOUT, procTicks);
         return;

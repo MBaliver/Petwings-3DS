@@ -215,6 +215,9 @@ bool PlatformHasFullscreenOption() { return false; }
 bool PlatformFixedScreen() { return false; }       // the menus are drawn on the (only) screen
 bool PlatformHasVideoOptions() { return false; }   // 640x480 panel: nothing to choose
 bool PlatformHasHiResOption() { return false; }
+bool PlatformHasStereoOptions() { return false; }
+void PlatformOpenStereoOptions() {}
+std::string PlatformStereoSummary() { return ""; }
 bool PlatformHudOnTouchScreen() { return false; }
 bool PlatformDevMenu() { return false; }
 bool PlatformIsWeb() { return false; }

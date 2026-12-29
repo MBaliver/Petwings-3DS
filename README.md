@@ -14,6 +14,39 @@ and holds every menu.
 | <img src="docs/img/shot-title.png" width="240" alt="Title menu"> | <img src="docs/img/shot-game.png" width="240" alt="Playing episode 1"> | <img src="docs/img/shot-options.png" width="240" alt="Options"> |
 | Pick an episode | Play on top, status below | Options |
 
+## Stereoscopic 3D
+
+<img src="docs/img/stereo.gif" width="400" alt="The left and right eye's pictures, one after the other">
+
+Raise the 3D slider and the game gets real depth (above: what each eye sees, alternating). The
+scenery is bent into relief, the formation hovers far behind the pet, enemies dive out of the
+screen, explosions throw sparks at you, "GET READY" and the logo are solid blocks, and snow, dust
+and embers drift through the whole scene.
+
+**3D settings** is in Options (with a live demo on the top screen) and in the pause menu (over the
+paused game):
+
+| | |
+|---|---|
+| Stereo 3D | On or off |
+| Depth, Pop-out | 0 to 10: how far things go into the screen and come out of it |
+| Scenery relief | The photos follow a depth map instead of being flat |
+| Shadows | Characters cast shadows on the scenery |
+| Perspective | Near things are bigger, far ones smaller |
+| Solid letters | Logos and messages have thickness |
+| Sparks | Explosions and power-ups throw sparks out of the screen |
+| Snow & dust | Particles at every depth, different in each episode |
+| Look around | The layers slide as the pet moves |
+| Impacts | Hits jolt the scene; power-ups and cleared stages bring the pet out |
+| Diving foes | Attacking enemies come out of the screen on their way down |
+
+The rules of the game don't change: whatever can touch the pet is at the pet's depth when it gets
+there. With the slider down the picture is the same as before. The 2DS models have no 3D screen, so
+they don't show these settings.
+
+3D has been tested in an emulator only, not on a console yet, so 1.2 is a
+[pre-release](https://github.com/MBaliver/Petwings-3DS/releases/tag/v1.2) for now. Reports are welcome.
+
 ## Install
 
 You need a 3DS with custom firmware (Luma3DS).
@@ -40,6 +73,7 @@ framing with its own HUD), **Widescreen** (Expanded or Borders), music and sound
 
 ## Versions
 
+- **1.2:** stereoscopic 3D, with its own settings page in Options and in the pause menu.
 - **1.1.1:** Old 3DS / 2DS optimization and audio core fix (half-resolution `400×240` software
   rendering path for Old 3DS hits 60 fps even on boss stages, while New 3DS keeps full `800×480` +
   bilinear); redesigned non-rotating stereoscopic 3D HOME Menu banner with the mascot smoothly
@@ -69,6 +103,8 @@ Where things are:
 - `src/`: the game, rebuilt from the original executable with the help of its debug symbols
   (class and method names follow the original: `JGame`, `JEnemyChara`, `JBossChara01`...).
 - `3ds/source/platform_3ds.cpp`: video, input, sound and the touch-screen UI.
+- `3ds/source/stereo.cpp`: stereoscopic 3D. It redraws the game's recorded drawing calls on the GPU,
+  once per eye, with a depth for each kind of thing. `tools/make_3ds_relief.py` makes the depth maps.
 - `3ds/uikit/`: the UI pieces, baked by `tools/make_3ds_uikit.py` (needs Pillow; only run it to
   change the look).
 - `tools/banner3d/`: builds the HOME Menu banner model from the game's bitmaps.

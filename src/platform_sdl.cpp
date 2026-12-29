@@ -605,6 +605,9 @@ bool PlatformHasFullscreenOption() { return !PlatformIsWeb(); }
 bool PlatformFixedScreen() { return false; }
 bool PlatformHasVideoOptions() { return true; }
 bool PlatformHasHiResOption() { return false; }
+bool PlatformHasStereoOptions() { return false; }
+void PlatformOpenStereoOptions() {}
+std::string PlatformStereoSummary() { return ""; }
 bool PlatformDevMenu() { return getenv("PETWINGS_DEV") != nullptr; }
 
 static const char* SCALE_NAMES[] = {"integer", "fit", "stretch"};

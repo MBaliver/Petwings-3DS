@@ -1036,14 +1036,26 @@ void JGame::DrawScreen() {
     const int bgSpare = backgroundImg->h - SCREEN_H;  // 80 lines on the 3DS layout
     DrawWideImage(backgroundImg, lpBackBuffer,
                   -bgSpare + (int)(bgSpare * enemyList->ClimbProgress() + 0.5f));
+    // SetDrawLayer: tells the 3DS what each thing is, so it can place it in depth
+    SetDrawLayer(LAYER_BULLET_BACK);
     for (auto b : bulletList->bulletChara)
         if (b && b->drawState == JBulletChara::BACK) b->Draw(lpBackBuffer);
-    for (auto e : enemyList->enemyChara) if (e) e->Draw(lpBackBuffer);
+    for (auto e : enemyList->enemyChara) {
+        if (!e) continue;
+        e->attackTicks = e->state == JEnemyChara::ATTACK ? e->attackTicks + 1 : 0;
+        SetDrawLayer(LAYER_ENEMY, std::min(1.0f, e->attackTicks / 20.0f));
+        e->Draw(lpBackBuffer);
+    }
+    SetDrawLayer(LAYER_BOSS);
     if (bossChara) bossChara->DrawBoss(lpBackBuffer);
+    SetDrawLayer(LAYER_BULLET);
     for (auto b : bulletList->bulletChara)
         if (b && b->drawState == JBulletChara::FRONT) b->Draw(lpBackBuffer);
+    SetDrawLayer(LAYER_FIRE);
     for (auto f : fireList->fireChara) if (f) f->Draw(lpBackBuffer);
+    SetDrawLayer(LAYER_POTION);
     for (auto p : potionList->potionChara) if (p) p->Draw(lpBackBuffer);
+    SetDrawLayer(LAYER_PET);
     // port: the pet rises a little during the climb to the second wave (drawing only)
     const int lift = (int)(14.0f * enemyList->ClimbLift() + 0.5f);
     if (myChara->state == JMyChara::NORMAL) {
@@ -1056,11 +1068,15 @@ void JGame::DrawScreen() {
         myChara->myCharaFlash->SetFrameIndex(myChara->GetFrameIndex());
         myChara->myCharaFlash->Draw(lpBackBuffer);
     }
+    SetDrawLayer(LAYER_EXPLOSION);
     for (auto e : explodeList->expChara) if (e) e->Draw(lpBackBuffer);
     if (procType == EVENT || procType == GAMEOVER) {
+        SetDrawLayer(powerUpProc->eventType == JEventProcess::POWERUP ? LAYER_HERO : LAYER_TEXT);
         if (powerUpProc->sprite2) powerUpProc->sprite2->Draw(lpBackBuffer);
+        SetDrawLayer(LAYER_TEXT);
         if (powerUpProc->sprite1) powerUpProc->sprite1->Draw(lpBackBuffer);
     }
+    SetDrawLayer(LAYER_HUD);
     DrawStatus();
     if (procType == FADEIN) FadeOut(lpBackBuffer, procTicks << 2);
     if (procType == CLEARED_FADEOUT || procType == GAMEOVER_FADEOUT)
