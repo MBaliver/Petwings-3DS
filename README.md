@@ -44,8 +44,7 @@ The rules of the game don't change: whatever can touch the pet is at the pet's d
 there. With the slider down the picture is the same as before. The 2DS models have no 3D screen, so
 they don't show these settings.
 
-3D has been tested in an emulator only, not on a console yet, so 1.2 is a
-[pre-release](https://github.com/MBaliver/Petwings-3DS/releases/tag/v1.2) for now. Reports are welcome.
+3D has been tested in an emulator only, not on a console yet. Reports are welcome.
 
 ## Install
 
