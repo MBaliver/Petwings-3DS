@@ -80,6 +80,8 @@
 
   .shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin: 24px 0 8px; }
   figure { margin: 0; }
+  .stereo { max-width: 400px; margin: 24px 0; }
+  .stereo img { display: block; width: 100%; height: auto; border-radius: 12px; }
   .shots img { display: block; width: 100%; background: #000; border-radius: 12px; }
   figcaption { font-size: .95rem; color: var(--soft); margin-top: 10px; }
   figcaption b { color: var(--ink); display: block; }
@@ -205,9 +207,7 @@
       <p class="kicker">New in 1.2</p>
       <h2>Raise the 3D slider</h2>
       <p>The scenery bends into relief, bugs dive out of the screen, explosions throw sparks at you, and snow and dust drift through the whole scene. Depth, pop-out and nine effects are yours to set in Options or from the pause menu.</p>
-      <div class="shots">
-        <figure><img src="img/stereo.gif" width="400" height="240" alt="The Power Up screen as the left and right eye see it, alternating"><figcaption><b>One picture per eye</b>Shown here one after the other.</figcaption></figure>
-      </div>
+      <figure class="stereo"><img src="img/stereo.gif" width="400" height="240" alt="The Power Up screen as the left and right eye see it, alternating"><figcaption><b>One picture per eye</b>Shown here one after the other.</figcaption></figure>
       <p class="soft">The 3D has only been tested in an emulator so far, so tell me how it looks on your console. The 2DS models have no 3D screen and play as before.</p>
     </section>
 
